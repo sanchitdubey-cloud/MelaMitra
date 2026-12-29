@@ -9,15 +9,18 @@ import { HeroSection } from './components/HeroSection';
 import { EventsExplorer } from './components/EventsExplorer';
 import { AuthModal } from './components/AuthModal';
 import { Dashboards } from './components/Dashboards';
+import { AdminConsole } from './components/AdminConsole';
 import { VerifyPassView } from './components/VerifyPassView';
 import { ApiDocsView } from './components/ApiDocsView';
 import { Footer } from './components/Footer';
 import type { FestivalEvent, PageView, SiteSettings, User } from './types';
 
 export default function App() {
-  const [gateOpen, setGateOpen] = useState(true);
-  const [showGateway, setShowGateway] = useState(true);
-  const [view, setView] = useState<PageView>('home');
+  const isAdminHash = () => window.location.hash.startsWith('#admin');
+
+  const [gateOpen, setGateOpen] = useState(!isAdminHash());
+  const [showGateway, setShowGateway] = useState(!isAdminHash());
+  const [view, setView] = useState<PageView>(isAdminHash() ? 'admin' : 'home');
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -34,6 +37,18 @@ export default function App() {
   };
 
   useEffect(() => {
+    const onHash = () => {
+      if (isAdminHash()) {
+        setGateOpen(false);
+        setShowGateway(false);
+        setView('admin');
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
     apiFetch<{ settings: SiteSettings }>('/api/v1/settings').then((d) => setSettings(d.settings)).catch(() => {});
     apiFetch('/api/v1/stats').then((d) => setStats(d)).catch(() => {});
     apiFetch('/api/v1/events?limit=6').then((d) => setFeaturedEvents(d.events || [])).catch(() => {});
@@ -41,13 +56,25 @@ export default function App() {
       apiFetch<{ user: User }>('/api/v1/auth/me')
         .then((d) => {
           setUser(d.user);
-          setShowGateway(false);
+          if (d.user.role === 'ADMIN') {
+            setView('admin');
+            setShowGateway(false);
+          } else {
+            setShowGateway(false);
+          }
         })
         .catch(() => setToken(null));
     }
   }, []);
 
   const navigate = (next: PageView) => {
+    if (next === 'admin') {
+      window.location.hash = 'admin';
+      setShowGateway(false);
+      setView('admin');
+      return;
+    }
+    if (window.location.hash === '#admin') window.location.hash = '';
     setShowGateway(false);
     setView(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -59,42 +86,57 @@ export default function App() {
     setAuthOpen(true);
   };
 
-  const handleGatewayRole = (role: PortalRole) => {
-    openAuth('login', role);
-  };
-
-  const handleSkipGateway = () => {
-    setShowGateway(false);
-    setView('home');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleLogout = () => {
     setToken(null);
     setUser(null);
+    window.location.hash = '';
     setView('home');
     setShowGateway(true);
     showToast('Signed out of MelaMitra.', 'success');
   };
 
-  const handleSelectEvent = (ev: FestivalEvent) => {
-    setSelectedEvent(ev);
-    navigate('events');
-  };
+  // Dedicated SEPARATE Admin Console renders independently
+  if (view === 'admin') {
+    return (
+      <>
+        <AdminConsole
+          user={user}
+          onAdminLogin={(u) => setUser(u)}
+          onLogout={handleLogout}
+          onExit={() => navigate('home')}
+          onSettingsUpdated={setSettings}
+          onToast={showToast}
+        />
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: 30, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20 }}
+              className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] inline-flex items-center gap-2 rounded-full px-5 py-3 text-xs sm:text-sm font-bold shadow-2xl ${
+                toast.type === 'success' ? 'bg-[#0D7A5F] text-white' : 'bg-[#C9184A] text-white'
+              }`}
+            >
+              {toast.type === 'success' ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+              {toast.msg}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF6EC] text-[#171933]">
-      {/* Signature Shop-Gate 3D Opening Animation */}
       <ShopGateIntro open={gateOpen} onComplete={() => setGateOpen(false)} />
 
-      {/* Main Website pops out gracefully behind the opening gate */}
       <motion.div
         animate={{ scale: gateOpen ? 0.94 : 1 }}
         transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
         className="flex min-h-screen flex-col origin-center"
       >
         {showGateway && !user ? (
-          <RoleGateway onSelectRole={handleGatewayRole} onSkip={handleSkipGateway} />
+          <RoleGateway onSelectRole={(r) => openAuth('login', r)} onSkip={() => navigate('home')} />
         ) : (
           <>
             <Navbar
@@ -108,13 +150,7 @@ export default function App() {
 
             <main className="flex-1">
               <AnimatePresence mode="wait">
-                <motion.div
-                  key={view}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.28 }}
-                >
+                <motion.div key={view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.28 }}>
                   {view === 'home' && (
                     <HeroSection
                       settings={settings}
@@ -122,7 +158,7 @@ export default function App() {
                       featuredEvents={featuredEvents}
                       onExplore={() => navigate('events')}
                       onOpenAuth={(m) => openAuth(m, null)}
-                      onSelectEvent={handleSelectEvent}
+                      onSelectEvent={(ev) => { setSelectedEvent(ev); navigate('events'); }}
                       setView={navigate}
                     />
                   )}
@@ -135,7 +171,7 @@ export default function App() {
                       onToast={showToast}
                     />
                   )}
-                  {view === 'dashboard' && user && (
+                  {view === 'dashboard' && user && user.role !== 'ADMIN' && (
                     <Dashboards user={user} onToast={showToast} onSettingsUpdated={setSettings} />
                   )}
                   {view === 'verify' && <VerifyPassView user={user} onToast={showToast} />}
@@ -162,7 +198,6 @@ export default function App() {
         }}
       />
 
-      {/* Floating Toast */}
       <AnimatePresence>
         {toast && (
           <motion.div

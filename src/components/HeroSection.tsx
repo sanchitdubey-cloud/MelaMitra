@@ -112,7 +112,7 @@ export function HeroSection({
           className="absolute inset-0 will-change-transform"
         >
           <img
-            src="/images/melamitra-hero.jpg"
+            src={settings?.hero_banner_url || '/images/melamitra-hero.jpg'}
             alt="MelaMitra Grand Indian Heritage Courtyard Festival"
             className="h-full w-full object-cover opacity-55"
           />

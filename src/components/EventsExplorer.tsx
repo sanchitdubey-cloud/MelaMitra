@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Calendar, CheckCircle2, MapPin, Search, SlidersHorizontal, Store, Ticket, X } from 'lucide-react';
 import { apiFetch } from '../api';
 import { TiltCard } from './TiltCard';
+import { FloorLayoutView } from './FloorLayoutView';
 import { PassIdCard } from './PassIdCard';
 import type { FestivalEvent, FestivalPass, StallRegistration, User } from '../types';
 
@@ -311,31 +312,45 @@ export function EventsExplorer({
                 </div>
               </div>
 
-              {/* Tabs */}
+              {/* Role-isolated Tabs */}
               <div className="flex gap-1 bg-[#F2E8D5] p-1.5 mx-6 mt-5 rounded-full">
-                {[
-                  { id: 'overview' as const, label: 'Overview' },
-                  { id: 'pass' as const, label: 'Book QR Pass', icon: Ticket },
-                  { id: 'stall' as const, label: 'Register Stall', icon: Store },
-                ].map((t) => (
+                <button
+                  onClick={() => setModalTab('overview')}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
+                    modalTab === 'overview' ? 'bg-[#171933] text-[#F4D06F]' : 'text-[#171933]/70'
+                  }`}
+                >
+                  Overview &amp; Layout
+                </button>
+                {(!user || user.role === 'CUSTOMER') && (
                   <button
-                    key={t.id}
-                    onClick={() => setModalTab(t.id)}
+                    onClick={() => setModalTab('pass')}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
-                      modalTab === t.id ? 'bg-[#171933] text-[#F4D06F]' : 'text-[#171933]/70'
+                      modalTab === 'pass' ? 'bg-[#171933] text-[#F4D06F]' : 'text-[#171933]/70'
                     }`}
                   >
-                    {t.icon && <t.icon className="h-3.5 w-3.5" />}
-                    {t.label}
+                    <Ticket className="h-3.5 w-3.5" />
+                    Book QR Pass
                   </button>
-                ))}
+                )}
+                {user?.role === 'VENDOR' && (
+                  <button
+                    onClick={() => setModalTab('stall')}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
+                      modalTab === 'stall' ? 'bg-[#171933] text-[#F4D06F]' : 'text-[#171933]/70'
+                    }`}
+                  >
+                    <Store className="h-3.5 w-3.5" />
+                    Book My Stall
+                  </button>
+                )}
               </div>
 
               <div className="p-6">
                 {modalTab === 'overview' && (
                   <div className="space-y-5">
                     <p className="text-sm leading-relaxed text-[#171933]/80">{activeEvent.description}</p>
-                    <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                       <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
                         <div className="text-[10px] uppercase font-bold text-[#171933]/55">Entry Pass</div>
                         <div className="font-serif-editorial text-xl font-bold text-[#0D7A5F]">₹{activeEvent.pass_price}</div>
@@ -345,10 +360,23 @@ export function EventsExplorer({
                         <div className="font-serif-editorial text-xl font-bold text-[#E85D04]">₹{activeEvent.stall_fee.toLocaleString('en-IN')}</div>
                       </div>
                       <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
-                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Capacity</div>
-                        <div className="font-serif-editorial text-xl font-bold text-[#171933]">{activeEvent.total_stalls} Stalls</div>
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Stall Slots</div>
+                        <div className="font-serif-editorial text-xl font-bold text-[#171933]">{activeEvent.booked_stalls || 0}/{activeEvent.total_stalls}</div>
+                      </div>
+                      <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Customers</div>
+                        <div className="font-serif-editorial text-xl font-bold text-[#C9184A]">
+                          {activeEvent.customer_count_hidden ? 'Hidden' : (activeEvent.passes_issued ?? 0)}
+                        </div>
                       </div>
                     </div>
+
+                    {/* Live Organizer Floor Layout visible to both Customers & Vendors */}
+                    <FloorLayoutView
+                      layout={activeEvent.layout}
+                      stalls={approvedStalls}
+                      totalStalls={activeEvent.total_stalls}
+                    />
                     {approvedStalls.length > 0 && (
                       <div>
                         <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/65 mb-2.5">

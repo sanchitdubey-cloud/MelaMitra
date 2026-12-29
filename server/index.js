@@ -7,17 +7,24 @@ import fs from 'node:fs';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
-import { db, initDatabase } from './db.js';
-import { sendNotification, isBrevoConfigured } from './notify.js';
+import {
+  ALL_ADMIN_PERMISSIONS,
+  DEFAULT_SITE_SETTINGS,
+  db,
+  getSetting,
+  initDatabase,
+  logAudit,
+} from './db.js';
+import { isBrevoConfigured, sendNotification } from './notify.js';
 
 initDatabase();
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
-const JWT_SECRET = process.env.JWT_SECRET || 'utsavhaat-dev-secret-2026';
+const JWT_SECRET = process.env.JWT_SECRET || 'melamitra-dev-secret-2026';
 
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 // ---------- Helpers ----------
 function signToken(user) {
@@ -28,10 +35,28 @@ function signToken(user) {
   );
 }
 
+function getUserPermissions(user) {
+  if (!user || user.role !== 'ADMIN') return [];
+  if (user.admin_access_level === 'SUPER_ADMIN') return ALL_ADMIN_PERMISSIONS.map((p) => p.key);
+  return db.prepare('SELECT permission FROM admin_permissions WHERE user_id = ?').all(user.id).map((r) => r.permission);
+}
+
 function publicUser(u) {
   if (!u) return null;
   const { password_hash, ...rest } = u;
-  return rest;
+  return { ...rest, permissions: getUserPermissions(u) };
+}
+
+function optionalAuth(req, _res, next) {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+  if (!token) return next();
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.id);
+    if (user && user.active !== 0) req.user = user;
+  } catch { /* ignore invalid optional token */ }
+  next();
 }
 
 function requireAuth(req, res, next) {
@@ -42,6 +67,7 @@ function requireAuth(req, res, next) {
     const payload = jwt.verify(token, JWT_SECRET);
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.id);
     if (!user) return res.status(401).json({ error: 'User not found' });
+    if (user.active === 0) return res.status(403).json({ error: 'Your account has been disabled by an administrator.' });
     req.user = user;
     next();
   } catch {
@@ -53,7 +79,20 @@ function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required' });
     if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ error: `Requires role: ${roles.join(' or ')}` });
+      return res.status(403).json({ error: `Access denied. Requires role: ${roles.join(' or ')}.` });
+    }
+    next();
+  };
+}
+
+function requireAdminPerm(permission) {
+  return (req, res, next) => {
+    if (!req.user || req.user.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Admin Console access required.' });
+    }
+    const perms = getUserPermissions(req.user);
+    if (!perms.includes(permission)) {
+      return res.status(403).json({ error: `Missing admin permission: ${permission}` });
     }
     next();
   };
@@ -70,6 +109,28 @@ function generatePassCode() {
   return `MM-PASS-2026-${suffix}`;
 }
 
+function parseLayout(raw, totalStalls = 40) {
+  try {
+    const parsed = JSON.parse(raw || '{}');
+    if (parsed && Array.isArray(parsed.zones)) return parsed;
+  } catch { /* fallback */ }
+  return {
+    cols: Math.max(4, Math.min(8, Math.ceil(Math.sqrt(totalStalls / 2)))),
+    entryGate: 'Main Heritage Arch (Gate A)',
+    stageLabel: 'Main Cultural Stage',
+    zones: [
+      { id: 'Z-A', name: 'Zone A — Royal Crafts', color: '#E85D04', slots: Math.max(4, Math.ceil(totalStalls * 0.4)) },
+      { id: 'Z-B', name: 'Zone B — Handloom Lane', color: '#C9184A', slots: Math.max(4, Math.ceil(totalStalls * 0.35)) },
+      { id: 'Z-C', name: 'Zone C — Eco & Spice Court', color: '#0D7A5F', slots: Math.max(4, totalStalls - Math.ceil(totalStalls * 0.4) - Math.ceil(totalStalls * 0.35)) },
+    ],
+    notes: '',
+  };
+}
+
+function canVendorSeeCustomerCount() {
+  return getSetting('allow_vendor_see_customer_count', 'true') === 'true';
+}
+
 function toCsv(rows) {
   if (!rows.length) return '';
   const headers = Object.keys(rows[0]);
@@ -80,7 +141,7 @@ function toCsv(rows) {
   return [headers.join(','), ...rows.map((r) => headers.map((h) => esc(r[h])).join(','))].join('\n');
 }
 
-// ---------- Public Health & Settings ----------
+// ---------- Public Health, Settings & Stats ----------
 app.get('/api/v1/health', (_req, res) => {
   res.json({
     status: 'ok',
@@ -92,20 +153,19 @@ app.get('/api/v1/health', (_req, res) => {
 
 app.get('/api/v1/settings', (_req, res) => {
   const rows = db.prepare('SELECT key, value FROM site_settings').all();
-  const settings = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-  res.json({ settings });
+  res.json({ settings: Object.fromEntries(rows.map((r) => [r.key, r.value])) });
 });
 
 app.get('/api/v1/stats', (_req, res) => {
-  const totalEvents = db.prepare('SELECT COUNT(*) AS c FROM events').get().c;
-  const totalStalls = db.prepare('SELECT COUNT(*) AS c FROM stall_registrations').get().c;
-  const totalPasses = db.prepare('SELECT COUNT(*) AS c FROM passes').get().c;
-  const totalStates = db.prepare('SELECT COUNT(DISTINCT state) AS c FROM events').get().c;
-  const totalUsers = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
-  res.json({ totalEvents, totalStalls, totalPasses, totalStates, totalUsers });
+  res.json({
+    totalEvents: db.prepare('SELECT COUNT(*) AS c FROM events').get().c,
+    totalStalls: db.prepare("SELECT COUNT(*) AS c FROM stall_registrations WHERE status = 'APPROVED'").get().c,
+    totalPasses: db.prepare("SELECT COUNT(*) AS c FROM passes WHERE status = 'ACTIVE'").get().c,
+    totalStates: db.prepare('SELECT COUNT(DISTINCT state) AS c FROM events').get().c,
+  });
 });
 
-// ---------- Auth ----------
+// ---------- PUBLIC Auth (Organizer / Vendor / Customer ONLY — NO Admin login here!) ----------
 app.post('/api/v1/auth/signup', async (req, res) => {
   const {
     fullName, email, password, role, phone, city, state,
@@ -116,18 +176,21 @@ app.post('/api/v1/auth/signup', async (req, res) => {
     return res.status(400).json({ error: 'Full name, valid email, and password (min 6 chars) are required.' });
   }
   const allowedRoles = ['ORGANIZER', 'VENDOR', 'CUSTOMER'];
-  const normalizedRole = allowedRoles.includes(String(role).toUpperCase()) ? String(role).toUpperCase() : 'CUSTOMER';
+  const normalizedRole = allowedRoles.includes(String(role).toUpperCase()) ? String(role).toUpperCase() : null;
+  if (!normalizedRole) {
+    return res.status(400).json({ error: 'Please select Organizer, Vendor, or Customer.' });
+  }
+
   const cleanEmail = email.trim().toLowerCase();
+  if (db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail)) {
+    return res.status(409).json({ error: 'An account with this email already exists.' });
+  }
 
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
-  if (existing) return res.status(409).json({ error: 'An account with this email already exists.' });
-
-  const hash = bcrypt.hashSync(password, 10);
   const info = db.prepare(`
-    INSERT INTO users (full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO users (full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge, active, admin_access_level)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'NONE')
   `).run(
-    fullName.trim(), cleanEmail, hash, normalizedRole,
+    fullName.trim(), cleanEmail, bcrypt.hashSync(password, 10), normalizedRole,
     phone?.trim() || '', city?.trim() || '', state?.trim() || '',
     organizationName?.trim() || null, businessName?.trim() || null,
     gstOrUdyam?.trim() || null, categoryFocus?.trim() || null,
@@ -136,34 +199,59 @@ app.post('/api/v1/auth/signup', async (req, res) => {
   );
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
-  const token = signToken(user);
-
   await sendNotification({
     to: user.email,
     name: user.full_name,
     subject: `Welcome to MelaMitra — ${normalizedRole} Account Ready`,
-    body: `Namaste ${user.full_name}!\nYour ${normalizedRole} account is now active on MelaMitra. Together let's champion Make in India artisans and small businesses.`,
+    body: `Namaste ${user.full_name}!\nYour ${normalizedRole} account is now active on MelaMitra.`,
   });
 
-  res.status(201).json({ token, user: publicUser(user) });
+  res.status(201).json({ token: signToken(user), user: publicUser(user) });
 });
 
 app.post('/api/v1/auth/login', (req, res) => {
   const { email, password, expectedRole } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required.' });
+
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.trim().toLowerCase());
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
+  if (user.active === 0) {
+    return res.status(403).json({ error: 'Your account has been disabled by an administrator.' });
+  }
+  // Strictly separate Admin login — Admin CANNOT sign in from the public modal!
+  if (user.role === 'ADMIN') {
+    return res.status(403).json({
+      error: 'Administrators must sign in through the dedicated Admin Console portal.',
+    });
+  }
   if (expectedRole && ['ORGANIZER', 'VENDOR', 'CUSTOMER'].includes(String(expectedRole).toUpperCase())) {
-    if (user.role !== String(expectedRole).toUpperCase() && user.role !== 'ADMIN') {
+    if (user.role !== String(expectedRole).toUpperCase()) {
       return res.status(403).json({
         error: `This account is registered as ${user.role}. Please switch to the ${user.role} portal to sign in.`,
       });
     }
   }
-  const token = signToken(user);
-  res.json({ token, user: publicUser(user) });
+  res.json({ token: signToken(user), user: publicUser(user) });
+});
+
+// Dedicated Admin Console Login (ONLY endpoint that allows ADMIN login)
+app.post('/api/v1/admin/login', (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Admin email and password are required.' });
+  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.trim().toLowerCase());
+  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+    return res.status(401).json({ error: 'Invalid administrator credentials.' });
+  }
+  if (user.role !== 'ADMIN') {
+    return res.status(403).json({ error: 'Access denied. This portal is strictly for MelaMitra Administrators.' });
+  }
+  if (user.active === 0) {
+    return res.status(403).json({ error: 'This administrator account is disabled.' });
+  }
+  logAudit(user, 'ADMIN_LOGIN', 'USER', user.id, 'Signed in via dedicated Admin Console.');
+  res.json({ token: signToken(user), user: publicUser(user) });
 });
 
 app.get('/api/v1/auth/me', requireAuth, (req, res) => {
@@ -171,19 +259,14 @@ app.get('/api/v1/auth/me', requireAuth, (req, res) => {
 });
 
 app.post('/api/v1/auth/forgot-password', async (req, res) => {
-  const { email } = req.body || {};
-  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   if (!cleanEmail) return res.status(400).json({ error: 'Please enter your registered email address.' });
-
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
-  if (!user) {
-    return res.status(404).json({ error: 'No account found with that email address.' });
-  }
+  if (!user) return res.status(404).json({ error: 'No account found with that email address.' });
 
   const otp = String(crypto.randomInt(100000, 999999));
   const token = crypto.randomBytes(24).toString('hex');
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-
   db.prepare('INSERT INTO password_resets (user_id, email, otp, token, expires_at) VALUES (?, ?, ?, ?, ?)').run(
     user.id, user.email, otp, token, expiresAt
   );
@@ -192,16 +275,15 @@ app.post('/api/v1/auth/forgot-password', async (req, res) => {
     to: user.email,
     name: user.full_name,
     subject: 'MelaMitra — Password Reset OTP & Link',
-    body: `Namaste ${user.full_name},\nYour 6-digit password reset OTP is: ${otp}\nThis code expires in 30 minutes.\nReset link token: ${token}`,
+    body: `Namaste ${user.full_name},\nYour 6-digit password reset OTP is: ${otp}\nThis code expires in 30 minutes.`,
   });
 
   res.json({
     message: mailResult.channel === 'BREVO_HTTPS'
-      ? 'OTP sent to your email address via Brevo.'
-      : 'OTP generated and logged in our Notification Inbox (dev preview shown below).',
+      ? 'OTP sent to your email via Brevo.'
+      : 'OTP generated (dev preview shown below until BREVO_API_KEY is set).',
     email: user.email,
     demoOtp: mailResult.channel === 'BREVO_HTTPS' ? undefined : otp,
-    expiresInMinutes: 30,
   });
 });
 
@@ -209,39 +291,21 @@ app.post('/api/v1/auth/reset-password-otp', (req, res) => {
   const { email, otp, newPassword, confirmPassword } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanOtp = String(otp || '').trim();
+  if (!cleanEmail || !cleanOtp) return res.status(400).json({ error: 'Email and 6-digit OTP are required.' });
+  if (!newPassword || newPassword.length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  if (newPassword !== confirmPassword) return res.status(400).json({ error: 'New password and confirm password do not match.' });
 
-  if (!cleanEmail || !cleanOtp) {
-    return res.status(400).json({ error: 'Email and 6-digit OTP are required.' });
-  }
-  if (!newPassword || newPassword.length < 6) {
-    return res.status(400).json({ error: 'New password must be at least 6 characters.' });
-  }
-  if (newPassword !== confirmPassword) {
-    return res.status(400).json({ error: 'New password and confirm password do not match.' });
-  }
+  const record = db.prepare('SELECT * FROM password_resets WHERE email = ? AND used = 0 ORDER BY id DESC LIMIT 1').get(cleanEmail);
+  if (!record || record.otp !== cleanOtp) return res.status(400).json({ error: 'Invalid OTP code. Please try again.' });
+  if (new Date(record.expires_at).getTime() < Date.now()) return res.status(400).json({ error: 'This OTP has expired.' });
 
-  const record = db.prepare(`
-    SELECT * FROM password_resets
-    WHERE email = ? AND used = 0
-    ORDER BY id DESC LIMIT 1
-  `).get(cleanEmail);
-
-  if (!record || record.otp !== cleanOtp) {
-    return res.status(400).json({ error: 'Invalid OTP code. Please double-check and try again.' });
-  }
-  if (new Date(record.expires_at).getTime() < Date.now()) {
-    return res.status(400).json({ error: 'This OTP has expired. Please request a new one.' });
-  }
-
-  const hash = bcrypt.hashSync(newPassword, 10);
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, record.user_id);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(newPassword, 10), record.user_id);
   db.prepare('UPDATE password_resets SET used = 1 WHERE id = ?').run(record.id);
-
-  res.json({ message: 'Password updated successfully! You can now sign in with your new password.' });
+  res.json({ message: 'Password updated successfully! You can now sign in.' });
 });
 
-// ---------- Events ----------
-app.get('/api/v1/events', (req, res) => {
+// ---------- Events (Public read, strict visibility for vendor customer counts!) ----------
+app.get('/api/v1/events', optionalAuth, (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   const state = String(req.query.state || '').trim();
   const category = String(req.query.category || '').trim();
@@ -251,226 +315,248 @@ app.get('/api/v1/events', (req, res) => {
 
   const where = [];
   const params = [];
-
   if (q) {
-    where.push('(LOWER(e.title) LIKE ? OR LOWER(e.city) LIKE ? OR LOWER(e.state) LIKE ? OR LOWER(e.category) LIKE ? OR LOWER(e.description) LIKE ?)');
+    where.push('(LOWER(e.title) LIKE ? OR LOWER(e.city) LIKE ? OR LOWER(e.state) LIKE ? OR LOWER(e.category) LIKE ?)');
     const like = `%${q}%`;
-    params.push(like, like, like, like, like);
+    params.push(like, like, like, like);
   }
-  if (state && state !== 'ALL') {
-    where.push('e.state = ?');
-    params.push(state);
-  }
-  if (category && category !== 'ALL') {
-    where.push('e.category = ?');
-    params.push(category);
-  }
+  if (state && state !== 'ALL') { where.push('e.state = ?'); params.push(state); }
+  if (category && category !== 'ALL') { where.push('e.category = ?'); params.push(category); }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const orderMap = {
+  const orderSql = ({
     date_asc: 'e.start_date ASC',
     date_desc: 'e.start_date DESC',
     price_asc: 'e.pass_price ASC',
     price_desc: 'e.pass_price DESC',
     stalls_desc: 'e.total_stalls DESC',
-  };
-  const orderSql = orderMap[sort] || 'e.featured DESC, e.start_date ASC';
+  })[sort] || 'e.featured DESC, e.start_date ASC';
 
   const total = db.prepare(`SELECT COUNT(*) AS c FROM events e ${whereSql}`).get(...params).c;
-  const rows = db.prepare(`
-    SELECT e.*,
-      u.full_name AS organizer_name,
-      u.organization_name AS organizer_org,
-      (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status != 'REJECTED') AS booked_stalls,
-      (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id) AS passes_issued
-    FROM events e
-    JOIN users u ON u.id = e.organizer_id
-    ${whereSql}
-    ORDER BY ${orderSql}
-    LIMIT ? OFFSET ?
+  const rawRows = db.prepare(`
+    SELECT e.*, u.full_name AS organizer_name, u.organization_name AS organizer_org,
+      (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS booked_stalls,
+      (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS passes_issued
+    FROM events e JOIN users u ON u.id = e.organizer_id
+    ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?
   `).all(...params, limit, (page - 1) * limit);
 
-  const states = db.prepare('SELECT DISTINCT state FROM events ORDER BY state ASC').all().map((r) => r.state);
-  const categories = db.prepare('SELECT DISTINCT category FROM events ORDER BY category ASC').all().map((r) => r.category);
+  const allowVendorCount = canVendorSeeCustomerCount();
+  const isVendor = req.user?.role === 'VENDOR';
+
+  const events = rawRows.map((ev) => ({
+    ...ev,
+    layout: parseLayout(ev.layout_json, ev.total_stalls),
+    passes_issued: isVendor && !allowVendorCount ? null : ev.passes_issued,
+    customer_count_hidden: isVendor && !allowVendorCount,
+  }));
 
   res.json({
-    events: rows,
+    events,
+    allowVendorSeeCustomerCount: allowVendorCount,
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-    filters: { states, categories },
+    filters: {
+      states: db.prepare('SELECT DISTINCT state FROM events ORDER BY state ASC').all().map((r) => r.state),
+      categories: db.prepare('SELECT DISTINCT category FROM events ORDER BY category ASC').all().map((r) => r.category),
+    },
   });
 });
 
-app.get('/api/v1/events/:idOrSlug', (req, res) => {
+app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
   const key = req.params.idOrSlug;
   const isNum = /^\d+$/.test(key);
-  const event = db.prepare(`
-    SELECT e.*,
-      u.full_name AS organizer_name,
-      u.organization_name AS organizer_org,
-      u.phone AS organizer_phone,
-      u.email AS organizer_email,
-      (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status != 'REJECTED') AS booked_stalls,
-      (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id) AS passes_issued
-    FROM events e
-    JOIN users u ON u.id = e.organizer_id
+  const ev = db.prepare(`
+    SELECT e.*, u.full_name AS organizer_name, u.organization_name AS organizer_org, u.phone AS organizer_phone, u.email AS organizer_email,
+      (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS booked_stalls,
+      (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS passes_issued
+    FROM events e JOIN users u ON u.id = e.organizer_id
     WHERE ${isNum ? 'e.id = ?' : 'e.slug = ?'}
   `).get(isNum ? Number(key) : key);
 
-  if (!event) return res.status(404).json({ error: 'Event not found' });
+  if (!ev) return res.status(404).json({ error: 'Event not found' });
+
+  const allowVendorCount = canVendorSeeCustomerCount();
+  const isVendor = req.user?.role === 'VENDOR';
 
   const stalls = db.prepare(`
     SELECT s.id, s.stall_name, s.category, s.description, s.space_size, s.stall_number, s.status, u.full_name AS vendor_name, u.city AS vendor_city
-    FROM stall_registrations s
-    JOIN users u ON u.id = s.vendor_id
+    FROM stall_registrations s JOIN users u ON u.id = s.vendor_id
     WHERE s.event_id = ? AND s.status = 'APPROVED'
     ORDER BY s.stall_number ASC
-  `).all(event.id);
+  `).all(ev.id);
 
-  res.json({ event, stalls });
+  res.json({
+    event: {
+      ...ev,
+      layout: parseLayout(ev.layout_json, ev.total_stalls),
+      passes_issued: isVendor && !allowVendorCount ? null : ev.passes_issued,
+      customer_count_hidden: isVendor && !allowVendorCount,
+    },
+    stalls,
+    allowVendorSeeCustomerCount: allowVendorCount,
+  });
 });
 
-app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER', 'ADMIN'), (req, res) => {
+// Organizer creates OWN event (strictly ORGANIZER role)
+app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER'), (req, res) => {
   const {
     title, tagline, category, description, city, state, venue,
-    startDate, endDate, totalStalls, stallFee, passPrice, imageUrl, heritageTheme,
+    startDate, endDate, totalStalls, stallFee, passPrice, imageUrl, heritageTheme, layout,
   } = req.body || {};
 
   if (!title?.trim() || !category?.trim() || !city?.trim() || !state?.trim() || !venue?.trim() || !startDate || !endDate) {
     return res.status(400).json({ error: 'Please fill in all required event details.' });
   }
-
-  const allowedImages = [
-    '/images/hero-courtyard.jpg',
-    '/images/event-textiles.jpg',
-    '/images/event-pottery.jpg',
-    '/images/event-spices.jpg',
-    '/images/event-bamboo.jpg',
-    '/images/event-jewellery.jpg',
-  ];
-  const img = allowedImages.includes(imageUrl) ? imageUrl : allowedImages[Math.floor(Math.random() * allowedImages.length)];
+  const slots = Math.max(1, Number(totalStalls || 40));
+  const layoutJson = JSON.stringify(layout && Array.isArray(layout.zones) ? layout : parseLayout(null, slots));
 
   const info = db.prepare(`
-    INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, status, featured, organizer_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', 0, ?)
+    INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', 0, ?)
   `).run(
     slugify(title), title.trim(), tagline?.trim() || 'Celebrating India’s Finest Makers',
-    category.trim(), description?.trim() || 'Join us for a vibrant Make in India craft & brand festival.',
-    city.trim(), state.trim(), venue.trim(), startDate, endDate,
-    Number(totalStalls || 40), Number(stallFee || 4500), Number(passPrice || 199),
-    img, heritageTheme?.trim() || 'Swadeshi Heritage', req.user.id
+    category.trim(), description?.trim() || '', city.trim(), state.trim(), venue.trim(),
+    startDate, endDate, slots, Number(stallFee || 4500), Number(passPrice || 199),
+    imageUrl || '/images/event-textiles.jpg', heritageTheme?.trim() || 'Swadeshi Heritage',
+    layoutJson, req.user.id
   );
-
-  const event = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
-  res.status(201).json({ event });
+  const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
 });
 
-// ---------- Stalls (Vendor & Organizer) ----------
-app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR', 'ADMIN'), async (req, res) => {
+// Organizer updates ONLY THEIR OWN event (slots, details, floor layout)
+app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) => {
+  const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(req.params.id));
+  if (!ev) return res.status(404).json({ error: 'Event not found.' });
+  if (ev.organizer_id !== req.user.id) {
+    return res.status(403).json({ error: 'You can only edit events that you personally hosted.' });
+  }
+
+  const {
+    title, tagline, venue, city, state, startDate, endDate,
+    totalStalls, stallFee, passPrice, status, description, layout,
+  } = req.body || {};
+
+  const nextSlots = totalStalls !== undefined ? Math.max(1, Number(totalStalls)) : ev.total_stalls;
+  const nextLayoutJson = layout ? JSON.stringify(layout) : ev.layout_json;
+  const nextStatus = ['OPEN', 'UPCOMING', 'COMPLETED', 'CANCELLED'].includes(status) ? status : ev.status;
+
+  db.prepare(`
+    UPDATE events SET title=?, tagline=?, venue=?, city=?, state=?, start_date=?, end_date=?,
+      total_stalls=?, stall_fee=?, pass_price=?, status=?, description=?, layout_json=?
+    WHERE id=?
+  `).run(
+    title?.trim() || ev.title, tagline?.trim() ?? ev.tagline, venue?.trim() || ev.venue,
+    city?.trim() || ev.city, state?.trim() || ev.state, startDate || ev.start_date, endDate || ev.end_date,
+    nextSlots, stallFee !== undefined ? Number(stallFee) : ev.stall_fee,
+    passPrice !== undefined ? Number(passPrice) : ev.pass_price, nextStatus,
+    description?.trim() ?? ev.description, nextLayoutJson, ev.id
+  );
+
+  const updated = db.prepare('SELECT * FROM events WHERE id = ?').get(ev.id);
+  res.json({ event: { ...updated, layout: parseLayout(updated.layout_json, updated.total_stalls) } });
+});
+
+// ---------- Stalls (Strictly VENDOR books; ORGANIZER manages own events only!) ----------
+app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) => {
   const { eventId, stallName, category, description, spaceSize, needsPower } = req.body || {};
   const event = db.prepare(`
-    SELECT e.*, u.email AS org_email, u.full_name AS org_name
+    SELECT e.*, u.email AS org_email, u.full_name AS org_name,
+      (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS approved_count
     FROM events e JOIN users u ON u.id = e.organizer_id WHERE e.id = ?
   `).get(Number(eventId));
-  if (!event) return res.status(404).json({ error: 'Event not found' });
+  if (!event) return res.status(404).json({ error: 'Event not found.' });
+  if (event.status !== 'OPEN' && event.status !== 'UPCOMING') {
+    return res.status(400).json({ error: 'This event is no longer accepting stall registrations.' });
+  }
+  if (event.approved_count >= event.total_stalls) {
+    return res.status(400).json({ error: 'All stall slots for this event are currently full.' });
+  }
   if (!stallName?.trim()) return res.status(400).json({ error: 'Stall / brand name is required.' });
-
-  const exists = db.prepare('SELECT id FROM stall_registrations WHERE event_id = ? AND vendor_id = ?').get(event.id, req.user.id);
-  if (exists) return res.status(409).json({ error: 'You have already registered a stall for this event.' });
+  if (db.prepare('SELECT id FROM stall_registrations WHERE event_id = ? AND vendor_id = ?').get(event.id, req.user.id)) {
+    return res.status(409).json({ error: 'You have already applied for a stall at this event.' });
+  }
 
   const info = db.prepare(`
     INSERT INTO stall_registrations (event_id, vendor_id, stall_name, category, description, space_size, needs_power, status, fee_paid)
     VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
-  `).run(
-    event.id, req.user.id, stallName.trim(), category?.trim() || req.user.category_focus || 'Handicrafts',
-    description?.trim() || '', spaceSize || '10x10 ft', needsPower ? 1 : 0, event.stall_fee
-  );
+  `).run(event.id, req.user.id, stallName.trim(), category?.trim() || req.user.category_focus || 'Handicrafts', description?.trim() || '', spaceSize || '10x10 ft', needsPower ? 1 : 0, event.stall_fee);
 
   await sendNotification({
-    to: req.user.email,
-    name: req.user.full_name,
+    to: req.user.email, name: req.user.full_name,
     subject: `Stall Application Received — ${event.title}`,
-    body: `Namaste ${req.user.full_name}, your stall "${stallName}" for ${event.title} (${event.city}) is pending organizer approval.`,
+    body: `Namaste ${req.user.full_name}, your stall "${stallName}" for ${event.title} is pending organizer approval.`,
   });
   await sendNotification({
-    to: event.org_email,
-    name: event.org_name,
+    to: event.org_email, name: event.org_name,
     subject: `New Stall Request: ${stallName} — ${event.title}`,
-    body: `${req.user.full_name} applied to host "${stallName}" (${spaceSize || '10x10 ft'}) at ${event.title}. Review it inside your Organizer Dashboard.`,
+    body: `${req.user.full_name} applied to host "${stallName}" at ${event.title}.`,
   });
 
-  const stall = db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(info.lastInsertRowid);
-  res.status(201).json({ stall });
+  res.status(201).json({ stall: db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(info.lastInsertRowid) });
 });
 
-app.get('/api/v1/stalls/mine', requireAuth, (req, res) => {
+app.get('/api/v1/stalls/mine', requireAuth, requireRole('VENDOR', 'ORGANIZER'), (req, res) => {
   if (req.user.role === 'VENDOR') {
     const stalls = db.prepare(`
       SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.image_url
-      FROM stall_registrations s
-      JOIN events e ON e.id = s.event_id
-      WHERE s.vendor_id = ?
-      ORDER BY s.created_at DESC
+      FROM stall_registrations s JOIN events e ON e.id = s.event_id
+      WHERE s.vendor_id = ? ORDER BY s.created_at DESC
     `).all(req.user.id);
     return res.json({ stalls });
   }
   const stalls = db.prepare(`
     SELECT s.*, e.title AS event_title, e.city, e.state, u.full_name AS vendor_name, u.email AS vendor_email, u.phone AS vendor_phone, u.gst_or_udyam
-    FROM stall_registrations s
-    JOIN events e ON e.id = s.event_id
-    JOIN users u ON u.id = s.vendor_id
-    WHERE e.organizer_id = ? OR ? = 'ADMIN'
-    ORDER BY s.created_at DESC
-  `).all(req.user.id, req.user.role);
+    FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id
+    WHERE e.organizer_id = ? ORDER BY s.created_at DESC
+  `).all(req.user.id);
   res.json({ stalls });
 });
 
-app.patch('/api/v1/stalls/:id', requireAuth, requireRole('ORGANIZER', 'ADMIN'), async (req, res) => {
+// Organizer approves / rejects / REVOKES stalls ONLY on their own hosted events
+app.patch('/api/v1/stalls/:id', requireAuth, requireRole('ORGANIZER'), async (req, res) => {
   const { status, stallNumber } = req.body || {};
-  if (!['APPROVED', 'REJECTED', 'PENDING'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid status value.' });
+  if (!['APPROVED', 'REJECTED', 'REVOKED', 'PENDING'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid stall status.' });
   }
   const row = db.prepare(`
     SELECT s.*, e.title AS event_title, e.organizer_id, u.email AS vendor_email, u.full_name AS vendor_name
-    FROM stall_registrations s
-    JOIN events e ON e.id = s.event_id
-    JOIN users u ON u.id = s.vendor_id
+    FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id
     WHERE s.id = ?
   `).get(Number(req.params.id));
-  if (!row) return res.status(404).json({ error: 'Stall registration not found' });
-  if (req.user.role !== 'ADMIN' && row.organizer_id !== req.user.id) {
-    return res.status(403).json({ error: 'Not authorized to manage this event stall.' });
+  if (!row) return res.status(404).json({ error: 'Stall registration not found.' });
+  if (row.organizer_id !== req.user.id) {
+    return res.status(403).json({ error: 'You can only manage stall permissions for your own hosted events.' });
   }
 
-  const assignedNo = status === 'APPROVED' ? (stallNumber?.trim() || `H-${row.id + 10}`) : null;
+  const assignedNo = status === 'APPROVED' ? (stallNumber?.trim() || row.stall_number || `H-${row.id + 10}`) : null;
   db.prepare('UPDATE stall_registrations SET status = ?, stall_number = ? WHERE id = ?').run(status, assignedNo, row.id);
 
   await sendNotification({
-    to: row.vendor_email,
-    name: row.vendor_name,
+    to: row.vendor_email, name: row.vendor_name,
     subject: `Stall ${status}: ${row.stall_name} — ${row.event_title}`,
     body: status === 'APPROVED'
-      ? `Congratulations ${row.vendor_name}! Your stall "${row.stall_name}" is APPROVED for ${row.event_title}. Assigned Stall Number: ${assignedNo}.`
-      : `Update on your stall "${row.stall_name}" for ${row.event_title}: status is now ${status}.`,
+      ? `Congratulations! Your stall "${row.stall_name}" is APPROVED for ${row.event_title}. Assigned Stall #: ${assignedNo}.`
+      : `Permission update for "${row.stall_name}" at ${row.event_title}: status is now ${status}.`,
   });
 
-  const updated = db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(row.id);
-  res.json({ stall: updated });
+  res.json({ stall: db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(row.id) });
 });
 
-// ---------- Passes & QR Verification ----------
+// ---------- Passes (Strictly CUSTOMER books passes!) ----------
 const PASS_TIERS = {
   GENERAL: { mult: 1.0, gate: 'Gate A — Main Heritage Arch', label: 'General Entry' },
   FAMILY: { mult: 3.0, gate: 'Gate B — Swadeshi Family Lane', label: 'Family Pass (4 Members)' },
   VIP_ARTISAN: { mult: 4.5, gate: 'Gate V — Royal Artisan Lounge', label: 'VIP Artisan Lounge' },
 };
 
-app.post('/api/v1/passes', requireAuth, async (req, res) => {
+app.post('/api/v1/passes', requireAuth, requireRole('CUSTOMER'), async (req, res) => {
   const { eventId, passType, holderName, holderPhone } = req.body || {};
   const event = db.prepare(`
     SELECT e.*, u.email AS org_email, u.full_name AS org_name
     FROM events e JOIN users u ON u.id = e.organizer_id WHERE e.id = ?
   `).get(Number(eventId));
-  if (!event) return res.status(404).json({ error: 'Event not found' });
+  if (!event) return res.status(404).json({ error: 'Event not found.' });
 
   const tierKey = PASS_TIERS[passType] ? passType : 'GENERAL';
   const tier = PASS_TIERS[tierKey];
@@ -478,32 +564,20 @@ app.post('/api/v1/passes', requireAuth, async (req, res) => {
   const passCode = generatePassCode();
 
   const info = db.prepare(`
-    INSERT INTO passes (pass_code, event_id, customer_id, holder_name, holder_email, holder_phone, pass_type, entry_gate, amount_paid)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    passCode, event.id, req.user.id,
-    holderName?.trim() || req.user.full_name,
-    req.user.email,
-    holderPhone?.trim() || req.user.phone || '',
-    tierKey, tier.gate, amount
-  );
+    INSERT INTO passes (pass_code, event_id, customer_id, holder_name, holder_email, holder_phone, pass_type, entry_gate, amount_paid, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+  `).run(passCode, event.id, req.user.id, holderName?.trim() || req.user.full_name, req.user.email, holderPhone?.trim() || req.user.phone || '', tierKey, tier.gate, amount);
 
-  const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:5173'}/#verify/${passCode}`;
-  const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
-    width: 320,
-    margin: 1,
-    color: { dark: '#171933', light: '#FBF6EC' },
-  });
+  const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${passCode}`;
+  const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 320, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
 
   await sendNotification({
-    to: req.user.email,
-    name: holderName || req.user.full_name,
+    to: req.user.email, name: holderName || req.user.full_name,
     subject: `MelaMitra Digital ID Pass Confirmed (${passCode})`,
-    body: `Namaste ${holderName || req.user.full_name}! Your ${tier.label} for ${event.title} is confirmed. Pass ID: ${passCode}. Entry Gate: ${tier.gate}.`,
+    body: `Namaste ${holderName || req.user.full_name}! Your ${tier.label} for ${event.title} is confirmed. Pass ID: ${passCode}. Gate: ${tier.gate}.`,
   });
   await sendNotification({
-    to: event.org_email,
-    name: event.org_name,
+    to: event.org_email, name: event.org_name,
     subject: `New Pass Issued (${passCode}) — ${event.title}`,
     body: `${holderName || req.user.full_name} booked a ${tier.label} (₹${amount}) for ${event.title}.`,
   });
@@ -512,29 +586,20 @@ app.post('/api/v1/passes', requireAuth, async (req, res) => {
     SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url
     FROM passes p JOIN events e ON e.id = p.event_id WHERE p.id = ?
   `).get(info.lastInsertRowid);
-
   res.status(201).json({ pass: { ...pass, qrDataUrl } });
 });
 
-app.get('/api/v1/passes/mine', requireAuth, async (req, res) => {
+app.get('/api/v1/passes/mine', requireAuth, requireRole('CUSTOMER'), async (req, res) => {
   const rows = db.prepare(`
     SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url
     FROM passes p JOIN events e ON e.id = p.event_id
-    WHERE p.customer_id = ?
-    ORDER BY p.created_at DESC
+    WHERE p.customer_id = ? ORDER BY p.created_at DESC
   `).all(req.user.id);
-
-  const passes = await Promise.all(
-    rows.map(async (p) => {
-      const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:5173'}/#verify/${p.pass_code}`;
-      const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
-        width: 280,
-        margin: 1,
-        color: { dark: '#171933', light: '#FBF6EC' },
-      });
-      return { ...p, qrDataUrl };
-    })
-  );
+  const passes = await Promise.all(rows.map(async (p) => {
+    const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${p.pass_code}`;
+    const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 280, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
+    return { ...p, qrDataUrl };
+  }));
   res.json({ passes });
 });
 
@@ -542,116 +607,275 @@ app.get('/api/v1/verify/:passCode', async (req, res) => {
   const code = String(req.params.passCode || '').trim().toUpperCase();
   const pass = db.prepare(`
     SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url
-    FROM passes p JOIN events e ON e.id = p.event_id
-    WHERE UPPER(p.pass_code) = ?
+    FROM passes p JOIN events e ON e.id = p.event_id WHERE UPPER(p.pass_code) = ?
   `).get(code);
-
-  if (!pass) return res.status(404).json({ valid: false, error: 'Pass ID not found in UtsavHaat registry.' });
-
-  const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:5173'}/#verify/${pass.pass_code}`;
-  const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
-    width: 260,
-    margin: 1,
-    color: { dark: '#171933', light: '#FBF6EC' },
-  });
-  res.json({ valid: true, pass: { ...pass, qrDataUrl } });
+  if (!pass) return res.status(404).json({ valid: false, error: 'Pass ID not found in MelaMitra registry.' });
+  const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${pass.pass_code}`;
+  const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 260, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
+  res.json({ valid: pass.status !== 'CANCELLED', pass: { ...pass, qrDataUrl } });
 });
 
 app.post('/api/v1/verify/:passCode/checkin', requireAuth, requireRole('ORGANIZER', 'ADMIN'), (req, res) => {
   const code = String(req.params.passCode || '').trim().toUpperCase();
-  const pass = db.prepare('SELECT * FROM passes WHERE UPPER(pass_code) = ?').get(code);
+  const pass = db.prepare('SELECT p.*, e.organizer_id FROM passes p JOIN events e ON e.id = p.event_id WHERE UPPER(p.pass_code) = ?').get(code);
   if (!pass) return res.status(404).json({ error: 'Pass not found.' });
-  db.prepare(`UPDATE passes SET checked_in = 1, checked_in_at = datetime('now') WHERE id = ?`).run(pass.id);
-  const updated = db.prepare('SELECT * FROM passes WHERE id = ?').get(pass.id);
-  res.json({ pass: updated });
+  if (req.user.role === 'ORGANIZER' && pass.organizer_id !== req.user.id) {
+    return res.status(403).json({ error: 'You can only check in attendees for your own hosted events.' });
+  }
+  db.prepare("UPDATE passes SET checked_in = 1, checked_in_at = datetime('now') WHERE id = ?").run(pass.id);
+  res.json({ pass: db.prepare('SELECT * FROM passes WHERE id = ?').get(pass.id) });
 });
 
-// ---------- Organizer Dashboard Data ----------
-app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER', 'ADMIN'), (req, res) => {
-  const isAdmin = req.user.role === 'ADMIN';
-  const events = db.prepare(`
+// ---------- Organizer Dashboard (ONLY their own hosted events!) ----------
+app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER'), (req, res) => {
+  const rawEvents = db.prepare(`
     SELECT e.*,
       (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS approved_stalls,
       (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'PENDING') AS pending_stalls,
-      (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id) AS passes_issued,
-      (SELECT COALESCE(SUM(p.amount_paid), 0) FROM passes p WHERE p.event_id = e.id) AS pass_revenue
-    FROM events e
-    WHERE ${isAdmin ? '1=1' : 'e.organizer_id = ?'}
-    ORDER BY e.created_at DESC
-  `).all(...(isAdmin ? [] : [req.user.id]));
+      (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS passes_issued,
+      (SELECT COALESCE(SUM(p.amount_paid), 0) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS pass_revenue
+    FROM events e WHERE e.organizer_id = ? ORDER BY e.created_at DESC
+  `).all(req.user.id);
 
+  const events = rawEvents.map((ev) => ({ ...ev, layout: parseLayout(ev.layout_json, ev.total_stalls) }));
   const stalls = db.prepare(`
     SELECT s.*, e.title AS event_title, u.full_name AS vendor_name, u.email AS vendor_email, u.phone AS vendor_phone, u.gst_or_udyam
-    FROM stall_registrations s
-    JOIN events e ON e.id = s.event_id
-    JOIN users u ON u.id = s.vendor_id
-    WHERE ${isAdmin ? '1=1' : 'e.organizer_id = ?'}
-    ORDER BY s.created_at DESC
-  `).all(...(isAdmin ? [] : [req.user.id]));
-
+    FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id
+    WHERE e.organizer_id = ? ORDER BY s.created_at DESC
+  `).all(req.user.id);
   const passes = db.prepare(`
-    SELECT p.*, e.title AS event_title
-    FROM passes p
-    JOIN events e ON e.id = p.event_id
-    WHERE ${isAdmin ? '1=1' : 'e.organizer_id = ?'}
-    ORDER BY p.created_at DESC LIMIT 50
-  `).all(...(isAdmin ? [] : [req.user.id]));
+    SELECT p.*, e.title AS event_title FROM passes p JOIN events e ON e.id = p.event_id
+    WHERE e.organizer_id = ? ORDER BY p.created_at DESC LIMIT 80
+  `).all(req.user.id);
 
   res.json({ events, stalls, passes });
 });
 
-// ---------- Admin Console ----------
-app.get('/api/v1/admin/overview', requireAuth, requireRole('ADMIN'), (_req, res) => {
-  const users = db.prepare('SELECT id, full_name, email, role, phone, city, state, organization_name, business_name, gst_or_udyam, created_at FROM users ORDER BY id DESC').all();
-  const events = db.prepare('SELECT e.*, u.full_name AS organizer_name FROM events e JOIN users u ON u.id = e.organizer_id ORDER BY e.id DESC').all();
-  const stalls = db.prepare('SELECT s.*, e.title AS event_title, u.full_name AS vendor_name FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id ORDER BY s.id DESC').all();
-  const passes = db.prepare('SELECT p.*, e.title AS event_title FROM passes p JOIN events e ON e.id = p.event_id ORDER BY p.id DESC').all();
-  const notifications = db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 40').all();
-  const settingsRows = db.prepare('SELECT key, value FROM site_settings').all();
-  const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
-  res.json({ users, events, stalls, passes, notifications, settings });
-});
-
-app.put('/api/v1/admin/settings', requireAuth, requireRole('ADMIN'), (req, res) => {
-  const updates = req.body || {};
-  const stmt = db.prepare(`INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))`);
-  for (const [k, v] of Object.entries(updates)) {
-    if (typeof v === 'string') stmt.run(k, v.trim());
-  }
-  const rows = db.prepare('SELECT key, value FROM site_settings').all();
-  res.json({ settings: Object.fromEntries(rows.map((r) => [r.key, r.value])) });
-});
-
-// ---------- Notifications Inbox (authenticated or admin) ----------
+// ---------- Notifications Inbox ----------
 app.get('/api/v1/notifications/mine', requireAuth, (req, res) => {
   const rows = req.user.role === 'ADMIN'
-    ? db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 30').all()
+    ? db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 40').all()
     : db.prepare('SELECT * FROM notifications WHERE recipient_email = ? ORDER BY id DESC LIMIT 20').all(req.user.email);
   res.json({ notifications: rows });
 });
 
-// ---------- CSV Exports ----------
+// ---------- CSV Exports (Role-scoped!) ----------
 app.get('/api/v1/export/:type', requireAuth, requireRole('ORGANIZER', 'ADMIN'), (req, res) => {
   const type = req.params.type;
+  const isOrg = req.user.role === 'ORGANIZER';
   let rows = [];
   if (type === 'events') {
-    rows = db.prepare('SELECT id, title, category, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, status FROM events').all();
+    rows = isOrg
+      ? db.prepare('SELECT id, title, category, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, status FROM events WHERE organizer_id = ?').all(req.user.id)
+      : db.prepare('SELECT id, title, category, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, status FROM events').all();
   } else if (type === 'stalls') {
-    rows = db.prepare('SELECT s.id, s.stall_name, s.category, s.space_size, s.stall_number, s.status, s.fee_paid, e.title AS event_title, u.full_name AS vendor_name, u.email AS vendor_email FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id').all();
+    rows = isOrg
+      ? db.prepare('SELECT s.id, s.stall_name, s.category, s.space_size, s.stall_number, s.status, s.fee_paid, e.title AS event_title, u.full_name AS vendor_name, u.email AS vendor_email FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id WHERE e.organizer_id = ?').all(req.user.id)
+      : db.prepare('SELECT s.id, s.stall_name, s.category, s.space_size, s.stall_number, s.status, s.fee_paid, e.title AS event_title, u.full_name AS vendor_name, u.email AS vendor_email FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id').all();
   } else if (type === 'passes') {
-    rows = db.prepare('SELECT p.pass_code, p.holder_name, p.holder_email, p.pass_type, p.entry_gate, p.amount_paid, p.checked_in, e.title AS event_title, p.created_at FROM passes p JOIN events e ON e.id = p.event_id').all();
+    rows = isOrg
+      ? db.prepare('SELECT p.pass_code, p.holder_name, p.holder_email, p.pass_type, p.entry_gate, p.amount_paid, p.status, p.checked_in, e.title AS event_title, p.created_at FROM passes p JOIN events e ON e.id = p.event_id WHERE e.organizer_id = ?').all(req.user.id)
+      : db.prepare('SELECT p.pass_code, p.holder_name, p.holder_email, p.pass_type, p.entry_gate, p.amount_paid, p.status, p.checked_in, e.title AS event_title, p.created_at FROM passes p JOIN events e ON e.id = p.event_id').all();
   } else if (type === 'users' && req.user.role === 'ADMIN') {
-    rows = db.prepare('SELECT id, full_name, email, role, phone, city, state, organization_name, business_name, gst_or_udyam, created_at FROM users').all();
+    rows = db.prepare('SELECT id, full_name, email, role, active, phone, city, state, organization_name, business_name, gst_or_udyam, created_at FROM users').all();
   } else {
-    return res.status(400).json({ error: 'Unknown export type or insufficient permissions.' });
+    return res.status(403).json({ error: 'Unknown export type or insufficient permissions.' });
   }
-  const csv = toCsv(rows);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="melamitra-${type}.csv"`);
-  res.send(csv);
+  res.send(toCsv(rows));
 });
 
-// ---------- Serve built frontend in production ----------
+// =========================================================================
+// COMPLETE ADMIN CONSOLE API (Replicated from vm_vendorMart AdminController)
+// =========================================================================
+app.get('/api/v1/admin/overview', requireAuth, requireRole('ADMIN'), (req, res) => {
+  const users = db.prepare('SELECT id, full_name, email, role, active, admin_access_level, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, created_at FROM users ORDER BY id DESC').all()
+    .map((u) => ({ ...u, permissions: getUserPermissions(u) }));
+  const events = db.prepare(`
+    SELECT e.*, u.full_name AS organizer_name,
+      (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS approved_stalls,
+      (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS passes_issued
+    FROM events e JOIN users u ON u.id = e.organizer_id ORDER BY e.id DESC
+  `).all().map((e) => ({ ...e, layout: parseLayout(e.layout_json, e.total_stalls) }));
+  const stalls = db.prepare('SELECT s.*, e.title AS event_title, u.full_name AS vendor_name, u.email AS vendor_email FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id ORDER BY s.id DESC').all();
+  const passes = db.prepare('SELECT p.*, e.title AS event_title FROM passes p JOIN events e ON e.id = p.event_id ORDER BY p.id DESC').all();
+  const banners = db.prepare('SELECT * FROM banner_assets ORDER BY id DESC').all();
+  const auditLogs = db.prepare('SELECT * FROM admin_audit_logs ORDER BY id DESC LIMIT 100').all();
+  const notifications = db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 50').all();
+  const settings = Object.fromEntries(db.prepare('SELECT key, value FROM site_settings').all().map((r) => [r.key, r.value]));
+
+  res.json({
+    me: publicUser(req.user),
+    allPermissions: ALL_ADMIN_PERMISSIONS,
+    kpis: {
+      totalEvents: events.length,
+      totalOrganizers: users.filter((u) => u.role === 'ORGANIZER').length,
+      totalVendors: users.filter((u) => u.role === 'VENDOR').length,
+      totalCustomers: users.filter((u) => u.role === 'CUSTOMER').length,
+      totalAdmins: users.filter((u) => u.role === 'ADMIN').length,
+      totalStalls: stalls.length,
+      totalPasses: passes.length,
+      totalBanners: banners.length,
+    },
+    users, events, stalls, passes, banners, auditLogs, notifications, settings,
+  });
+});
+
+// Banner & Photo Studio
+app.post('/api/v1/admin/banners/hero', requireAuth, requireAdminPerm('MANAGE_BANNERS'), (req, res) => {
+  const { imageUrl } = req.body || {};
+  if (!imageUrl?.trim()) return res.status(400).json({ error: 'Provide an image URL or upload.' });
+  db.prepare("INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES ('hero_banner_url', ?, datetime('now'))").run(imageUrl.trim());
+  logAudit(req.user, 'UPDATE_HERO_BANNER', 'BANNER', 'hero_banner_url', `Updated hero banner image.`);
+  res.json({ heroBannerUrl: imageUrl.trim() });
+});
+
+app.post('/api/v1/admin/banners/assets', requireAuth, requireAdminPerm('MANAGE_BANNERS'), (req, res) => {
+  const { title, imageUrl } = req.body || {};
+  if (!title?.trim() || !imageUrl?.trim()) return res.status(400).json({ error: 'Title and image URL/data are required.' });
+  const info = db.prepare('INSERT INTO banner_assets (title, image_url, uploaded_by) VALUES (?, ?, ?)').run(title.trim(), imageUrl.trim(), req.user.email);
+  logAudit(req.user, 'UPLOAD_BANNER', 'BANNER', info.lastInsertRowid, `Added banner asset "${title.trim()}"`);
+  res.status(201).json({ asset: db.prepare('SELECT * FROM banner_assets WHERE id = ?').get(info.lastInsertRowid) });
+});
+
+app.delete('/api/v1/admin/banners/assets/:id', requireAuth, requireAdminPerm('MANAGE_BANNERS'), (req, res) => {
+  db.prepare('DELETE FROM banner_assets WHERE id = ?').run(Number(req.params.id));
+  logAudit(req.user, 'DELETE_BANNER', 'BANNER', req.params.id, `Deleted banner asset #${req.params.id}`);
+  res.json({ ok: true });
+});
+
+app.patch('/api/v1/admin/banners/events/:id', requireAuth, requireAdminPerm('MANAGE_BANNERS'), (req, res) => {
+  const { imageUrl } = req.body || {};
+  if (!imageUrl?.trim()) return res.status(400).json({ error: 'Image URL is required.' });
+  db.prepare('UPDATE events SET image_url = ? WHERE id = ?').run(imageUrl.trim(), Number(req.params.id));
+  logAudit(req.user, 'UPDATE_EVENT_BANNER', 'EVENT', req.params.id, `Updated cover image for event #${req.params.id}`);
+  res.json({ ok: true });
+});
+
+// Events Management (Admin)
+app.put('/api/v1/admin/events/:id', requireAuth, requireAdminPerm('MANAGE_EVENTS'), (req, res) => {
+  const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(req.params.id));
+  if (!ev) return res.status(404).json({ error: 'Event not found.' });
+  const { title, city, state, venue, totalStalls, stallFee, passPrice, status } = req.body || {};
+  db.prepare('UPDATE events SET title=?, city=?, state=?, venue=?, total_stalls=?, stall_fee=?, pass_price=?, status=? WHERE id=?').run(
+    title?.trim() || ev.title, city?.trim() || ev.city, state?.trim() || ev.state, venue?.trim() || ev.venue,
+    totalStalls !== undefined ? Number(totalStalls) : ev.total_stalls,
+    stallFee !== undefined ? Number(stallFee) : ev.stall_fee,
+    passPrice !== undefined ? Number(passPrice) : ev.pass_price,
+    status || ev.status, ev.id
+  );
+  logAudit(req.user, 'EDIT_EVENT', 'EVENT', ev.id, `Edited event "${title || ev.title}"`);
+  res.json({ ok: true });
+});
+
+app.delete('/api/v1/admin/events/:id', requireAuth, requireAdminPerm('MANAGE_EVENTS'), (req, res) => {
+  db.prepare('DELETE FROM events WHERE id = ?').run(Number(req.params.id));
+  logAudit(req.user, 'DELETE_EVENT', 'EVENT', req.params.id, `Deleted event #${req.params.id}`);
+  res.json({ ok: true });
+});
+
+// Users Management (Admin)
+app.patch('/api/v1/admin/users/:id/toggle', requireAuth, requireAdminPerm('MANAGE_USERS'), (req, res) => {
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot disable your own account.' });
+  const next = target.active ? 0 : 1;
+  db.prepare('UPDATE users SET active = ? WHERE id = ?').run(next, target.id);
+  logAudit(req.user, next ? 'ENABLE_USER' : 'DISABLE_USER', 'USER', target.id, `${next ? 'Enabled' : 'Disabled'} ${target.email}`);
+  res.json({ active: next });
+});
+
+app.delete('/api/v1/admin/users/:id', requireAuth, requireAdminPerm('MANAGE_USERS'), (req, res) => {
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account.' });
+  db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
+  logAudit(req.user, 'DELETE_USER', 'USER', target.id, `Deleted user ${target.email}`);
+  res.json({ ok: true });
+});
+
+// Registrations (Stalls & Passes — Admin)
+app.patch('/api/v1/admin/stalls/:id', requireAuth, requireAdminPerm('MANAGE_STALLS_PASSES'), (req, res) => {
+  const { status, stallNumber } = req.body || {};
+  const row = db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(Number(req.params.id));
+  if (!row) return res.status(404).json({ error: 'Stall not found.' });
+  const no = status === 'APPROVED' ? (stallNumber?.trim() || row.stall_number || `H-${row.id + 10}`) : null;
+  db.prepare('UPDATE stall_registrations SET status = ?, stall_number = ? WHERE id = ?').run(status, no, row.id);
+  logAudit(req.user, 'UPDATE_STALL_STATUS', 'STALL', row.id, `Set stall "${row.stall_name}" -> ${status}`);
+  res.json({ ok: true });
+});
+
+app.patch('/api/v1/admin/passes/:id', requireAuth, requireAdminPerm('MANAGE_STALLS_PASSES'), (req, res) => {
+  const { status, checkedIn } = req.body || {};
+  const row = db.prepare('SELECT * FROM passes WHERE id = ?').get(Number(req.params.id));
+  if (!row) return res.status(404).json({ error: 'Pass not found.' });
+  const nextStatus = status || row.status;
+  const nextCheck = checkedIn !== undefined ? (checkedIn ? 1 : 0) : row.checked_in;
+  db.prepare('UPDATE passes SET status = ?, checked_in = ? WHERE id = ?').run(nextStatus, nextCheck, row.id);
+  logAudit(req.user, 'UPDATE_PASS_STATUS', 'PASS', row.id, `Pass ${row.pass_code} -> status=${nextStatus}, checked_in=${nextCheck}`);
+  res.json({ ok: true });
+});
+
+// UI & Visibility Settings (Admin)
+app.put('/api/v1/admin/settings', requireAuth, requireAdminPerm('MANAGE_UI_SETTINGS'), (req, res) => {
+  const updates = req.body || {};
+  const stmt = db.prepare("INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))");
+  for (const [k, v] of Object.entries(updates)) {
+    if (v !== undefined && v !== null) stmt.run(k, String(v).trim());
+  }
+  logAudit(req.user, 'UPDATE_UI_SETTINGS', 'SETTINGS', 'site_settings', `Updated keys: ${Object.keys(updates).join(', ')}`);
+  res.json({ settings: Object.fromEntries(db.prepare('SELECT key, value FROM site_settings').all().map((r) => [r.key, r.value])) });
+});
+
+app.post('/api/v1/admin/settings/reset', requireAuth, requireAdminPerm('MANAGE_UI_SETTINGS'), (req, res) => {
+  const stmt = db.prepare("INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))");
+  for (const [k, v] of Object.entries(DEFAULT_SITE_SETTINGS)) stmt.run(k, v);
+  logAudit(req.user, 'RESET_UI_SETTINGS', 'SETTINGS', 'site_settings', 'Reset all UI & visibility settings to defaults.');
+  res.json({ settings: DEFAULT_SITE_SETTINGS });
+});
+
+// Sub-Admins & Granular Permissions
+app.post('/api/v1/admin/admins', requireAuth, requireAdminPerm('MANAGE_ADMINS'), (req, res) => {
+  const { fullName, email, password, permissions = [] } = req.body || {};
+  if (!fullName?.trim() || !email?.trim() || !password || password.length < 6) {
+    return res.status(400).json({ error: 'Name, email, and password (min 6 chars) are required.' });
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  if (db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail)) {
+    return res.status(409).json({ error: 'Email already exists.' });
+  }
+  const info = db.prepare(`
+    INSERT INTO users (full_name, email, password_hash, role, active, admin_access_level)
+    VALUES (?, ?, ?, 'ADMIN', 1, 'CUSTOM_ADMIN')
+  `).run(fullName.trim(), cleanEmail, bcrypt.hashSync(password, 10));
+  const permStmt = db.prepare('INSERT OR IGNORE INTO admin_permissions (user_id, permission) VALUES (?, ?)');
+  for (const p of permissions) permStmt.run(info.lastInsertRowid, p);
+  logAudit(req.user, 'CREATE_SUB_ADMIN', 'ADMIN', info.lastInsertRowid, `Created sub-admin ${cleanEmail} with ${permissions.length} permissions.`);
+  res.status(201).json({ id: info.lastInsertRowid });
+});
+
+app.put('/api/v1/admin/admins/:id/permissions', requireAuth, requireAdminPerm('MANAGE_ADMINS'), (req, res) => {
+  const targetId = Number(req.params.id);
+  const { permissions = [] } = req.body || {};
+  db.prepare('DELETE FROM admin_permissions WHERE user_id = ?').run(targetId);
+  const permStmt = db.prepare('INSERT OR IGNORE INTO admin_permissions (user_id, permission) VALUES (?, ?)');
+  for (const p of permissions) permStmt.run(targetId, p);
+  logAudit(req.user, 'UPDATE_ADMIN_PERMS', 'ADMIN', targetId, `Updated permissions (${permissions.join(', ')})`);
+  res.json({ ok: true });
+});
+
+app.post('/api/v1/admin/admins/promote', requireAuth, requireAdminPerm('MANAGE_ADMINS'), (req, res) => {
+  const userId = Number(req.body?.userId);
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  db.prepare("UPDATE users SET role = 'ADMIN', admin_access_level = 'CUSTOM_ADMIN' WHERE id = ?").run(userId);
+  db.prepare('INSERT OR IGNORE INTO admin_permissions (user_id, permission) VALUES (?, ?)').run(userId, 'VIEW_OVERVIEW');
+  logAudit(req.user, 'PROMOTE_TO_ADMIN', 'ADMIN', userId, `Promoted ${target.email} to Sub-Admin.`);
+  res.json({ ok: true });
+});
+
+// Serve built frontend in production
 const distDir = path.resolve(process.cwd(), 'dist');
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));

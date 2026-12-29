@@ -362,7 +362,7 @@ export function AuthModal({ open, initialMode, initialRole = null, onClose, onSu
                         {loading ? 'Signing in...' : `Sign In as ${activeMeta.label}`}
                       </button>
 
-                      {/* Demo quick fill for this role + admin */}
+                      {/* Demo quick fill for this role ONLY (Admin has separate console) */}
                       <div className="pt-4 border-t border-[#D4A037]/25 flex flex-wrap items-center justify-center gap-2">
                         <button
                           type="button"
@@ -371,20 +371,9 @@ export function AuthModal({ open, initialMode, initialRole = null, onClose, onSu
                             setPassword(activeMeta.demoPw);
                             resetMessages();
                           }}
-                          className="rounded-lg border border-[#D4A037]/50 bg-white px-3 py-1.5 text-[11px] font-bold text-[#171933] hover:bg-[#171933] hover:text-[#F4D06F] transition"
+                          className="rounded-lg border border-[#D4A037]/50 bg-white px-4 py-1.5 text-[11px] font-bold text-[#171933] hover:bg-[#171933] hover:text-[#F4D06F] transition"
                         >
                           Fill Demo {activeMeta.label}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEmail('admin@melamitra.in');
-                            setPassword('Admin@123');
-                            resetMessages();
-                          }}
-                          className="rounded-lg border border-[#D4A037]/30 bg-white px-3 py-1.5 text-[11px] font-bold text-[#171933]/70 hover:bg-[#171933] hover:text-[#F4D06F] transition"
-                        >
-                          Demo Admin
                         </button>
                       </div>
                     </form>

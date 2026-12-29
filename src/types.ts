@@ -1,10 +1,28 @@
 export type Role = 'ADMIN' | 'ORGANIZER' | 'VENDOR' | 'CUSTOMER';
 
+export interface LayoutZone {
+  id: string;
+  name: string;
+  color: string;
+  slots: number;
+}
+
+export interface EventLayout {
+  cols: number;
+  entryGate: string;
+  stageLabel: string;
+  zones: LayoutZone[];
+  notes: string;
+}
+
 export interface User {
   id: number;
   full_name: string;
   email: string;
   role: Role;
+  active?: number;
+  admin_access_level?: string;
+  permissions?: string[];
   phone: string;
   city: string;
   state: string;
@@ -34,6 +52,7 @@ export interface FestivalEvent {
   pass_price: number;
   image_url: string;
   heritage_theme: string;
+  layout?: EventLayout;
   status: 'OPEN' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED';
   featured: number;
   organizer_id: number;
@@ -42,7 +61,8 @@ export interface FestivalEvent {
   organizer_phone?: string;
   organizer_email?: string;
   booked_stalls?: number;
-  passes_issued?: number;
+  passes_issued?: number | null;
+  customer_count_hidden?: boolean;
   approved_stalls?: number;
   pending_stalls?: number;
   pass_revenue?: number;
@@ -58,7 +78,7 @@ export interface StallRegistration {
   space_size: string;
   needs_power: number;
   stall_number?: string | null;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVOKED';
   fee_paid: number;
   created_at: string;
   event_title?: string;
@@ -86,6 +106,7 @@ export interface FestivalPass {
   pass_type: 'GENERAL' | 'FAMILY' | 'VIP_ARTISAN';
   entry_gate: string;
   amount_paid: number;
+  status?: 'ACTIVE' | 'CANCELLED';
   checked_in: number;
   checked_in_at?: string | null;
   created_at: string;
@@ -111,11 +132,37 @@ export interface NotificationItem {
   created_at: string;
 }
 
+export interface BannerAsset {
+  id: number;
+  title: string;
+  image_url: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface AuditLogItem {
+  id: number;
+  actor_id?: number;
+  actor_email: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  details: string;
+  created_at: string;
+}
+
+export interface AdminPermissionDef {
+  key: string;
+  label: string;
+}
+
 export interface SiteSettings {
   brand_name: string;
   hero_badge: string;
   hero_title: string;
   hero_subtitle: string;
+  hero_banner_url: string;
+  allow_vendor_see_customer_count: string;
   social_facebook: string;
   social_instagram: string;
   social_whatsapp: string;
@@ -124,4 +171,4 @@ export interface SiteSettings {
   [key: string]: string;
 }
 
-export type PageView = 'home' | 'events' | 'dashboard' | 'verify' | 'api-docs';
+export type PageView = 'home' | 'events' | 'dashboard' | 'verify' | 'api-docs' | 'admin';
