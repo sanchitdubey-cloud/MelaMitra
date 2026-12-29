@@ -54,6 +54,97 @@ function defaultLayout(totalStalls = 40) {
   });
 }
 
+function migrateUsersUniqueConstraint() {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  if (!row?.sql) return;
+  // Already migrated if schema contains UNIQUE(email, role)
+  if (/UNIQUE\s*\(\s*email\s*,\s*role\s*\)/i.test(row.sql)) return;
+
+  console.log('[MelaMitra DB] Migrating users table from UNIQUE(email) -> UNIQUE(email, role)...');
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.exec(`
+      CREATE TABLE users_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        full_name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('ADMIN','ORGANIZER','VENDOR','CUSTOMER')),
+        phone TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT '',
+        organization_name TEXT,
+        business_name TEXT,
+        gst_or_udyam TEXT,
+        category_focus TEXT,
+        website TEXT,
+        bio TEXT,
+        make_in_india_pledge INTEGER NOT NULL DEFAULT 1,
+        active INTEGER NOT NULL DEFAULT 1,
+        admin_access_level TEXT NOT NULL DEFAULT 'SUPER_ADMIN',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(email, role)
+      );
+      INSERT INTO users_new (id, full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge, active, admin_access_level, created_at)
+      SELECT id, full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge, COALESCE(active, 1), COALESCE(admin_access_level, 'SUPER_ADMIN'), created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+    `);
+    db.exec('COMMIT;');
+    console.log('[MelaMitra DB] Migration complete — existing users preserved!');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
+function migrateStallsStatusConstraint() {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'stall_registrations'").get();
+  if (!row?.sql) return;
+  if (row.sql.includes("'REVOKED'")) return;
+
+  console.log("[MelaMitra DB] Migrating stall_registrations status CHECK to include 'REVOKED'...");
+  const hasPreferredFloor = db.prepare('PRAGMA table_info(stall_registrations)').all().some((c) => c.name === 'preferred_floor');
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.exec(`
+      CREATE TABLE stall_registrations_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL,
+        vendor_id INTEGER NOT NULL,
+        stall_name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        space_size TEXT NOT NULL DEFAULT '10x10 ft',
+        needs_power INTEGER NOT NULL DEFAULT 1,
+        preferred_floor TEXT NOT NULL DEFAULT '',
+        stall_number TEXT,
+        status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED','REVOKED')),
+        fee_paid REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(event_id, vendor_id),
+        FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+        FOREIGN KEY (vendor_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      INSERT INTO stall_registrations_new (id, event_id, vendor_id, stall_name, category, description, space_size, needs_power, preferred_floor, stall_number, status, fee_paid, created_at)
+      SELECT id, event_id, vendor_id, stall_name, category, description, space_size, needs_power, ${hasPreferredFloor ? "COALESCE(preferred_floor, '')" : "''"}, stall_number, status, fee_paid, created_at FROM stall_registrations;
+      DROP TABLE stall_registrations;
+      ALTER TABLE stall_registrations_new RENAME TO stall_registrations;
+    `);
+    db.exec('COMMIT;');
+    console.log('[MelaMitra DB] stall_registrations migration complete — existing stalls preserved!');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
 function safeAddColumn(table, column, definition) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
   if (!cols.includes(column)) {
@@ -204,11 +295,34 @@ export function initDatabase() {
     );
   `);
 
+  // Auto-migrate legacy `users` table that had `email UNIQUE` instead of `UNIQUE(email, role)`
+  migrateUsersUniqueConstraint();
+  // Auto-migrate legacy `stall_registrations` table missing `'REVOKED'` in status CHECK
+  migrateStallsStatusConstraint();
+
   // Safe migrations for existing databases
   safeAddColumn('users', 'active', 'INTEGER NOT NULL DEFAULT 1');
   safeAddColumn('users', 'admin_access_level', "TEXT NOT NULL DEFAULT 'SUPER_ADMIN'");
   safeAddColumn('events', 'layout_json', "TEXT NOT NULL DEFAULT '{}'");
   safeAddColumn('passes', 'status', "TEXT NOT NULL DEFAULT 'ACTIVE'");
+  safeAddColumn('stall_registrations', 'preferred_floor', "TEXT NOT NULL DEFAULT ''");
+  safeAddColumn('password_resets', 'role', "TEXT NOT NULL DEFAULT ''");
+
+  // Performance indexes for foreign keys and hot filters
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);
+    CREATE INDEX IF NOT EXISTS idx_events_state ON events(state);
+    CREATE INDEX IF NOT EXISTS idx_events_category ON events(category);
+    CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);
+    CREATE INDEX IF NOT EXISTS idx_stalls_event ON stall_registrations(event_id);
+    CREATE INDEX IF NOT EXISTS idx_stalls_vendor ON stall_registrations(vendor_id);
+    CREATE INDEX IF NOT EXISTS idx_stalls_status ON stall_registrations(status);
+    CREATE INDEX IF NOT EXISTS idx_passes_event ON passes(event_id);
+    CREATE INDEX IF NOT EXISTS idx_passes_customer ON passes(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_passes_status ON passes(status);
+    CREATE INDEX IF NOT EXISTS idx_notifications_email ON notifications(recipient_email);
+    CREATE INDEX IF NOT EXISTS idx_resets_email_role ON password_resets(email, role);
+  `);
 
   // Ensure empty layout_json gets a sensible default layout
   const emptyLayouts = db.prepare("SELECT id, total_stalls FROM events WHERE layout_json IS NULL OR layout_json = '{}' OR layout_json = ''").all();
@@ -220,6 +334,105 @@ export function initDatabase() {
   for (const [k, v] of Object.entries(DEFAULT_SITE_SETTINGS)) insertSetting.run(k, v);
 
   seedIfEmpty();
+  ensureDemoAccounts();
+}
+
+/**
+ * Idempotently ensures demo accounts exist for ALL roles and Admin access levels,
+ * even when running against an already-initialized database.
+ */
+function ensureDemoAccounts() {
+  const hash = (pw) => bcrypt.hashSync(pw, 10);
+  const exists = db.prepare('SELECT id FROM users WHERE email = ? AND role = ?');
+  const insertUser = db.prepare(`
+    INSERT INTO users (full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge, active, admin_access_level)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `);
+  const insertPerm = db.prepare('INSERT OR IGNORE INTO admin_permissions (user_id, permission) VALUES (?, ?)');
+
+  const extraAccounts = [
+    // Primary Demo Accounts (100% synced with all 4 "Fill Demo" buttons)
+    {
+      name: 'Aarav Sharma', email: 'admin@melamitra.in', pw: 'Admin@123', role: 'ADMIN',
+      phone: '+91 98100 00001', city: 'New Delhi', state: 'Delhi',
+      org: 'MelaMitra National Desk', biz: null, gst: 'UDYAM-DL-01-0001122', focus: 'Platform Administration',
+      bio: 'Super Admin overseeing MelaMitra festivals, banners, users, and governance.',
+      level: 'SUPER_ADMIN',
+      perms: ALL_ADMIN_PERMISSIONS.map((p) => p.key),
+    },
+    {
+      name: 'Meera Deshmukh', email: 'organizer@melamitra.in', pw: 'Organizer@123', role: 'ORGANIZER',
+      phone: '+91 98201 44556', city: 'Jaipur', state: 'Rajasthan',
+      org: 'KalaSetu Heritage Festivals', biz: null, gst: '08AABCK4421E1Z5', focus: 'Handicrafts & Heritage Expos',
+      bio: 'Connecting 1,200+ regional Indian artisans with modern urban shoppers.',
+      level: 'NONE', perms: [],
+    },
+    {
+      name: 'Ananya Verma', email: 'vendor@melamitra.in', pw: 'Vendor@123', role: 'VENDOR',
+      phone: '+91 99350 77881', city: 'Varanasi', state: 'Uttar Pradesh',
+      org: null, biz: 'Kashi Looms & Zari House', gst: 'UDYAM-UP-75-0084210', focus: 'Handloom & Textiles',
+      bio: 'Third-generation Banarasi weavers bringing pure mulberry silk direct from looms.',
+      level: 'NONE', perms: [],
+    },
+    {
+      name: 'Priya Kulkarni', email: 'customer@melamitra.in', pw: 'Customer@123', role: 'CUSTOMER',
+      phone: '+91 98670 33112', city: 'Mumbai', state: 'Maharashtra',
+      org: null, biz: null, gst: null, focus: 'Artisan Shopping & Cultural Events',
+      bio: 'Passionate supporter of homegrown Indian brands.',
+      level: 'NONE', perms: [],
+    },
+    // Sub-Admin Level 1: Content & Banner Admin
+    {
+      name: 'Neha Joshi', email: 'banners.admin@melamitra.in', pw: 'Banner@123', role: 'ADMIN',
+      phone: '+91 98100 00002', city: 'Pune', state: 'Maharashtra',
+      org: 'MelaMitra Creative Desk', biz: null, gst: null, focus: 'Banners & Brand UI',
+      bio: 'Content Sub-Admin managing hero banners, photo assets, and UI settings.',
+      level: 'CUSTOM_ADMIN',
+      perms: ['VIEW_OVERVIEW', 'MANAGE_BANNERS', 'MANAGE_UI_SETTINGS'],
+    },
+    // Sub-Admin Level 2: Operations & Support Admin
+    {
+      name: 'Karan Mehta', email: 'ops.admin@melamitra.in', pw: 'Ops@123', role: 'ADMIN',
+      phone: '+91 98100 00003', city: 'Ahmedabad', state: 'Gujarat',
+      org: 'MelaMitra Operations Desk', biz: null, gst: null, focus: 'Events, Users & Moderation',
+      bio: 'Operations Sub-Admin moderating events, users, stalls, passes, and audit logs.',
+      level: 'CUSTOM_ADMIN',
+      perms: ['VIEW_OVERVIEW', 'MANAGE_EVENTS', 'MANAGE_USERS', 'MANAGE_STALLS_PASSES', 'VIEW_AUDIT_LOGS'],
+    },
+    // Second Organizer
+    {
+      name: 'Priyanka Iyer', email: 'organizer2@melamitra.in', pw: 'Organizer@123', role: 'ORGANIZER',
+      phone: '+91 98401 22334', city: 'Chennai', state: 'Tamil Nadu',
+      org: 'Dakshina Craft Collective', biz: null, gst: '33AABCD5544E1Z9', focus: 'Spices & Wellness',
+      bio: 'Curating South Indian heritage, silk, and organic spice festivals.',
+      level: 'NONE', perms: [],
+    },
+    // Second Vendor
+    {
+      name: 'Arjun Patel', email: 'vendor2@melamitra.in', pw: 'Vendor@123', role: 'VENDOR',
+      phone: '+91 98250 66778', city: 'Bhuj', state: 'Gujarat',
+      org: null, biz: 'Kutch Bandhani Guild', gst: 'UDYAM-GJ-08-0091234', focus: 'Handloom & Textiles',
+      bio: 'Authentic hand-tied Kutchi Bandhani textiles by rural artisans.',
+      level: 'NONE', perms: [],
+    },
+    // Second Customer
+    {
+      name: 'Siddharth Rao', email: 'customer2@melamitra.in', pw: 'Customer@123', role: 'CUSTOMER',
+      phone: '+91 99001 44556', city: 'Bengaluru', state: 'Karnataka',
+      org: null, biz: null, gst: null, focus: 'Pottery & Decor',
+      bio: 'Collector of handmade Indian pottery, brass lamps, and regional crafts.',
+      level: 'NONE', perms: [],
+    },
+  ];
+
+  for (const a of extraAccounts) {
+    if (exists.get(a.email, a.role)) continue;
+    const info = insertUser.run(
+      a.name, a.email, hash(a.pw), a.role, a.phone, a.city, a.state,
+      a.org, a.biz, a.gst, a.focus, null, a.bio, 1, a.level
+    );
+    for (const p of a.perms) insertPerm.run(info.lastInsertRowid, p);
+  }
 }
 
 function seedIfEmpty() {

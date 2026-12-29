@@ -10,6 +10,8 @@ interface NavbarProps {
   onLogout: () => void;
   onReplayGate: () => void;
   notifCount?: number;
+  entityCount?: number;
+  onOpenNotifications?: () => void;
 }
 
 const NAV_ITEMS: { id: PageView; label: string }[] = [
@@ -26,6 +28,8 @@ export function Navbar({
   onLogout,
   onReplayGate,
   notifCount = 0,
+  entityCount = 0,
+  onOpenNotifications,
 }: NavbarProps) {
   return (
     <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-6 pt-3">
@@ -69,6 +73,20 @@ export function Navbar({
                 </button>
               );
             })}
+            {user && (
+              <button
+                onClick={() => (onOpenNotifications ? onOpenNotifications() : setView('dashboard'))}
+                className="relative inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-semibold text-[#FBF6EC]/85 hover:text-[#F4D06F] transition-colors"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                <span>Notifications</span>
+                {notifCount > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#E85D04] px-1 text-[10px] font-bold text-white">
+                    {notifCount}
+                  </span>
+                )}
+              </button>
+            )}
           </nav>
 
           {/* Right Actions */}
@@ -92,11 +110,9 @@ export function Navbar({
                   <span className="hidden sm:inline">
                     {user.role === 'ADMIN' ? 'Admin' : user.role === 'ORGANIZER' ? 'Organizer' : user.role === 'VENDOR' ? 'Vendor' : 'My Passes'}
                   </span>
-                  {notifCount > 0 && (
-                    <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0F1020] px-1 text-[10px] text-[#F4D06F]">
-                      {notifCount}
-                    </span>
-                  )}
+                  <span className="inline-flex h-4 min-w-[18px] items-center justify-center rounded-full bg-[#0F1020] px-1.5 text-[10px] font-extrabold text-[#F4D06F]">
+                    {entityCount}
+                  </span>
                 </button>
                 <button
                   onClick={() => setView('dashboard')}

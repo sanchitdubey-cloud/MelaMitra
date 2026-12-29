@@ -17,10 +17,22 @@ import type { FestivalEvent, PageView, SiteSettings, User } from './types';
 
 export default function App() {
   const isAdminHash = () => window.location.hash.startsWith('#admin');
+  const getVerifyHashCode = () => {
+    const m = window.location.hash.match(/^#verify\/([A-Za-z0-9-]+)/i);
+    return m ? m[1].toUpperCase() : '';
+  };
+  const hasSeenGate = () => {
+    try { return sessionStorage.getItem('mm_gate_seen') === '1'; } catch { return false; }
+  };
 
-  const [gateOpen, setGateOpen] = useState(!isAdminHash());
-  const [showGateway, setShowGateway] = useState(!isAdminHash());
-  const [view, setView] = useState<PageView>(isAdminHash() ? 'admin' : 'home');
+  const initialVerifyCode = getVerifyHashCode();
+  const [gateOpen, setGateOpen] = useState(!isAdminHash() && !initialVerifyCode && !hasSeenGate());
+  const [showGateway, setShowGateway] = useState(!isAdminHash() && !initialVerifyCode);
+  const [view, setView] = useState<PageView>(isAdminHash() ? 'admin' : initialVerifyCode ? 'verify' : 'home');
+  const [verifyCode, setVerifyCode] = useState(initialVerifyCode);
+  const [notifCount, setNotifCount] = useState(0);
+  const [entityCount, setEntityCount] = useState(0);
+  const [scrollToNotifs, setScrollToNotifs] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -43,11 +55,44 @@ export default function App() {
         setGateOpen(false);
         setShowGateway(false);
         setView('admin');
+        return;
+      }
+      const code = getVerifyHashCode();
+      if (code) {
+        setGateOpen(false);
+        setShowGateway(false);
+        setVerifyCode(code);
+        setView('verify');
       }
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  const refreshCounts = (activeUser: User | null) => {
+    if (!activeUser) { setNotifCount(0); setEntityCount(0); return; }
+    apiFetch<{ notifications: unknown[] }>('/api/v1/notifications/mine')
+      .then((d) => setNotifCount(d.notifications?.length || 0))
+      .catch(() => {});
+
+    if (activeUser.role === 'CUSTOMER') {
+      apiFetch<{ passes: unknown[] }>('/api/v1/passes/mine')
+        .then((d) => setEntityCount(d.passes?.length || 0))
+        .catch(() => setEntityCount(0));
+    } else if (activeUser.role === 'VENDOR') {
+      apiFetch<{ stalls: unknown[] }>('/api/v1/stalls/mine')
+        .then((d) => setEntityCount(d.stalls?.length || 0))
+        .catch(() => setEntityCount(0));
+    } else if (activeUser.role === 'ORGANIZER') {
+      apiFetch<{ events: unknown[] }>('/api/v1/organizer/overview')
+        .then((d) => setEntityCount(d.events?.length || 0))
+        .catch(() => setEntityCount(0));
+    }
+  };
+
+  useEffect(() => {
+    refreshCounts(user);
+  }, [user]);
 
   useEffect(() => {
     apiFetch<{ settings: SiteSettings }>('/api/v1/settings').then((d) => setSettings(d.settings)).catch(() => {});
@@ -134,7 +179,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF6EC] text-[#171933]">
-      <ShopGateIntro open={gateOpen} onComplete={() => setGateOpen(false)} />
+      <ShopGateIntro
+        open={gateOpen}
+        onComplete={() => {
+          setGateOpen(false);
+          try { sessionStorage.setItem('mm_gate_seen', '1'); } catch { /* ignore */ }
+        }}
+      />
 
       <motion.div
         animate={{ scale: gateOpen ? 0.94 : 1 }}
@@ -152,6 +203,13 @@ export default function App() {
               onOpenAuth={(m) => openAuth(m, null)}
               onLogout={handleLogout}
               onReplayGate={() => setGateOpen(true)}
+              notifCount={notifCount}
+              entityCount={entityCount}
+              onOpenNotifications={() => {
+                setShowGateway(false);
+                setView('dashboard');
+                setScrollToNotifs((n) => n + 1);
+              }}
             />
 
             <main className="flex-1">
@@ -178,10 +236,19 @@ export default function App() {
                     />
                   )}
                   {view === 'dashboard' && user && user.role !== 'ADMIN' && (
-                    <Dashboards user={user} onToast={showToast} onSettingsUpdated={setSettings} />
+                    <Dashboards
+                      user={user}
+                      onToast={showToast}
+                      onSettingsUpdated={setSettings}
+                      scrollToNotifs={scrollToNotifs}
+                      onCountsChange={(entity, notifs) => {
+                        setEntityCount(entity);
+                        setNotifCount(notifs);
+                      }}
+                    />
                   )}
                   {view === 'verify' && (user?.role === 'ORGANIZER' || user?.role === 'ADMIN') && (
-                    <VerifyPassView user={user} onToast={showToast} />
+                    <VerifyPassView user={user} initialCode={verifyCode} onToast={showToast} />
                   )}
                   {view === 'verify' && user?.role !== 'ORGANIZER' && user?.role !== 'ADMIN' && (
                     <div className="min-h-[60vh] flex items-center justify-center p-10 text-center">

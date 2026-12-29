@@ -61,6 +61,7 @@ export function AdminConsole({
   const [assetTitle, setAssetTitle] = useState('');
   const [assetUrl, setAssetUrl] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('ALL');
+  const [auditSearch, setAuditSearch] = useState('');
   const [newAdmin, setNewAdmin] = useState({ fullName: '', email: '', password: '', permissions: ['VIEW_OVERVIEW'] as string[] });
   const [promoteUserId, setPromoteUserId] = useState('');
 
@@ -564,6 +565,28 @@ export function AdminConsole({
                 <input required minLength={6} type="password" value={newAdmin.password} onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })} placeholder="Password" className="rounded-xl border px-3 py-2 text-sm" />
               </div>
               <button className="rounded-full bg-[#E85D04] px-5 py-2 text-xs font-bold text-white">Create Sub-Admin</button>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {allPerms.map((p) => {
+                  const selected = newAdmin.permissions.includes(p.key);
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() =>
+                        setNewAdmin((prev) => ({
+                          ...prev,
+                          permissions: selected
+                            ? prev.permissions.filter((k) => k !== p.key)
+                            : [...prev.permissions, p.key],
+                        }))
+                      }
+                      className={`rounded-full px-3 py-1 text-[10px] font-bold border transition ${selected ? 'bg-[#0D7A5F] text-white border-[#0D7A5F]' : 'bg-white text-[#171933]/65 border-gray-300'}`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
             </form>
 
             <div className="rounded-2xl bg-white border border-[#D4A037]/25 p-6 space-y-3 shadow-sm">
@@ -641,8 +664,14 @@ export function AdminConsole({
                 </button>
               </div>
             </div>
+            <input
+              value={auditSearch}
+              onChange={(e) => setAuditSearch(e.target.value)}
+              placeholder="Filter audit logs or emails by action, actor, or recipient..."
+              className="w-full rounded-xl border border-[#D4A037]/40 bg-white px-4 py-2.5 text-sm"
+            />
             <div className="rounded-2xl bg-white border border-[#D4A037]/25 p-5 shadow-sm max-h-96 overflow-y-auto space-y-2 text-xs">
-              {auditLogs.map((l) => (
+              {auditLogs.filter((l) => !auditSearch || `${l.action} ${l.details} ${l.actor_email}`.toLowerCase().includes(auditSearch.toLowerCase())).map((l) => (
                 <div key={l.id} className="border-b border-[#F2E8D5] pb-2 flex justify-between gap-3">
                   <div><strong className="text-[#E85D04]">{l.action}</strong> [{l.target_type}#{l.target_id}] — {l.details}</div>
                   <div className="text-[#171933]/50 shrink-0">{l.actor_email}</div>
@@ -651,7 +680,7 @@ export function AdminConsole({
             </div>
             <div className="rounded-2xl bg-white border border-[#D4A037]/25 p-5 shadow-sm max-h-72 overflow-y-auto space-y-2 text-xs">
               <h2 className="font-serif-editorial text-lg font-bold mb-2">Email Outbox (Brevo / Log)</h2>
-              {notifications.map((n) => (
+              {notifications.filter((n) => !auditSearch || `${n.subject} ${n.recipient_email} ${n.status}`.toLowerCase().includes(auditSearch.toLowerCase())).map((n) => (
                 <div key={n.id} className="border-b border-[#F2E8D5] pb-2">
                   <div className="font-bold flex justify-between"><span>{n.subject}</span><span className="text-[#0D7A5F] font-mono-code text-[10px]">{n.channel}</span></div>
                   <div className="text-[#171933]/65">{n.recipient_email}</div>

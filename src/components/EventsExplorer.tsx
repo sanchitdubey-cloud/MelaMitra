@@ -26,6 +26,7 @@ export function EventsExplorer({
   const [states, setStates] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
   const [stateFilter, setStateFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [sort, setSort] = useState('date_asc');
@@ -50,7 +51,20 @@ export function EventsExplorer({
   const [stallCat, setStallCat] = useState(user?.category_focus || 'Handloom & Textiles');
   const [stallDesc, setStallDesc] = useState('');
   const [spaceSize, setSpaceSize] = useState('10x10 ft');
+  const [preferredFloor, setPreferredFloor] = useState('');
   const [needsPower, setNeedsPower] = useState(true);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  useEffect(() => {
+    if (!activeEvent) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setActiveEvent(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeEvent]);
 
   useEffect(() => {
     if (user) {
@@ -70,7 +84,7 @@ export function EventsExplorer({
   const loadEvents = async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ q, state: stateFilter, category: categoryFilter, sort, page: String(page), limit: '6' });
+      const params = new URLSearchParams({ q: debouncedQ, state: stateFilter, category: categoryFilter, sort, page: String(page), limit: '6' });
       const data = await apiFetch(`/api/v1/events?${params.toString()}`);
       setEvents(data.events);
       setStates(data.filters.states);
@@ -83,7 +97,7 @@ export function EventsExplorer({
 
   useEffect(() => {
     loadEvents();
-  }, [q, stateFilter, categoryFilter, sort, page]);
+  }, [debouncedQ, stateFilter, categoryFilter, sort, page]);
 
   const openEvent = async (ev: FestivalEvent) => {
     setActiveEvent(ev);
@@ -125,7 +139,7 @@ export function EventsExplorer({
     try {
       await apiFetch('/api/v1/stalls', {
         method: 'POST',
-        body: JSON.stringify({ eventId: activeEvent.id, stallName, category: stallCat, description: stallDesc, spaceSize, needsPower }),
+        body: JSON.stringify({ eventId: activeEvent.id, stallName, category: stallCat, description: stallDesc, spaceSize, needsPower, preferredFloor }),
       });
       onToast('Stall registration submitted for organizer approval!', 'success');
       setModalTab('overview');
@@ -282,12 +296,14 @@ export function EventsExplorer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            onClick={() => setActiveEvent(null)}
             className="fixed inset-0 z-[85] flex items-center justify-center bg-[#0F1020]/75 p-4 backdrop-blur-md"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.93, y: 24 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
               className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-[28px] border border-[#D4A037]/40 bg-[#FBF6EC] shadow-2xl"
             >
               <button
@@ -507,6 +523,20 @@ export function EventsExplorer({
                         Include Power & Lighting Point
                       </label>
                     </div>
+                    {activeEvent.layout?.floors && activeEvent.layout.floors.length > 0 && (
+                      <select
+                        value={preferredFloor}
+                        onChange={(e) => setPreferredFloor(e.target.value)}
+                        className="w-full rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm"
+                      >
+                        <option value="">Preferred Floor (Optional)</option>
+                        {activeEvent.layout.floors.map((f, i) => (
+                          <option key={f.id || i} value={f.name}>
+                            F{i + 1}: {f.name} ({f.stalls} stalls)
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <textarea value={stallDesc} onChange={(e) => setStallDesc(e.target.value)} rows={3} placeholder="Tell visitors about your handmade / Make in India products..." className="w-full rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
                     <button
                       disabled={submitting}
