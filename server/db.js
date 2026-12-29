@@ -305,6 +305,36 @@ function ensureDemoAccounts() {
   const insertPerm = db.prepare('INSERT OR IGNORE INTO admin_permissions (user_id, permission) VALUES (?, ?)');
 
   const extraAccounts = [
+    // Primary Demo Accounts (100% synced with all 4 "Fill Demo" buttons)
+    {
+      name: 'Aarav Sharma', email: 'admin@melamitra.in', pw: 'Admin@123', role: 'ADMIN',
+      phone: '+91 98100 00001', city: 'New Delhi', state: 'Delhi',
+      org: 'MelaMitra National Desk', biz: null, gst: 'UDYAM-DL-01-0001122', focus: 'Platform Administration',
+      bio: 'Super Admin overseeing MelaMitra festivals, banners, users, and governance.',
+      level: 'SUPER_ADMIN',
+      perms: ALL_ADMIN_PERMISSIONS.map((p) => p.key),
+    },
+    {
+      name: 'Meera Deshmukh', email: 'organizer@melamitra.in', pw: 'Organizer@123', role: 'ORGANIZER',
+      phone: '+91 98201 44556', city: 'Jaipur', state: 'Rajasthan',
+      org: 'KalaSetu Heritage Festivals', biz: null, gst: '08AABCK4421E1Z5', focus: 'Handicrafts & Heritage Expos',
+      bio: 'Connecting 1,200+ regional Indian artisans with modern urban shoppers.',
+      level: 'NONE', perms: [],
+    },
+    {
+      name: 'Ananya Verma', email: 'vendor@melamitra.in', pw: 'Vendor@123', role: 'VENDOR',
+      phone: '+91 99350 77881', city: 'Varanasi', state: 'Uttar Pradesh',
+      org: null, biz: 'Kashi Looms & Zari House', gst: 'UDYAM-UP-75-0084210', focus: 'Handloom & Textiles',
+      bio: 'Third-generation Banarasi weavers bringing pure mulberry silk direct from looms.',
+      level: 'NONE', perms: [],
+    },
+    {
+      name: 'Priya Kulkarni', email: 'customer@melamitra.in', pw: 'Customer@123', role: 'CUSTOMER',
+      phone: '+91 98670 33112', city: 'Mumbai', state: 'Maharashtra',
+      org: null, biz: null, gst: null, focus: 'Artisan Shopping & Cultural Events',
+      bio: 'Passionate supporter of homegrown Indian brands.',
+      level: 'NONE', perms: [],
+    },
     // Sub-Admin Level 1: Content & Banner Admin
     {
       name: 'Neha Joshi', email: 'banners.admin@melamitra.in', pw: 'Banner@123', role: 'ADMIN',
