@@ -54,6 +54,53 @@ function defaultLayout(totalStalls = 40) {
   });
 }
 
+function migrateUsersUniqueConstraint() {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  if (!row?.sql) return;
+  // Already migrated if schema contains UNIQUE(email, role)
+  if (/UNIQUE\s*\(\s*email\s*,\s*role\s*\)/i.test(row.sql)) return;
+
+  console.log('[MelaMitra DB] Migrating users table from UNIQUE(email) -> UNIQUE(email, role)...');
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.exec(`
+      CREATE TABLE users_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        full_name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('ADMIN','ORGANIZER','VENDOR','CUSTOMER')),
+        phone TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT '',
+        organization_name TEXT,
+        business_name TEXT,
+        gst_or_udyam TEXT,
+        category_focus TEXT,
+        website TEXT,
+        bio TEXT,
+        make_in_india_pledge INTEGER NOT NULL DEFAULT 1,
+        active INTEGER NOT NULL DEFAULT 1,
+        admin_access_level TEXT NOT NULL DEFAULT 'SUPER_ADMIN',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(email, role)
+      );
+      INSERT INTO users_new (id, full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge, active, admin_access_level, created_at)
+      SELECT id, full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge, COALESCE(active, 1), COALESCE(admin_access_level, 'SUPER_ADMIN'), created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+    `);
+    db.exec('COMMIT;');
+    console.log('[MelaMitra DB] Migration complete — existing users preserved!');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
 function safeAddColumn(table, column, definition) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
   if (!cols.includes(column)) {
@@ -203,6 +250,9 @@ export function initDatabase() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  // Auto-migrate legacy `users` table that had `email UNIQUE` instead of `UNIQUE(email, role)`
+  migrateUsersUniqueConstraint();
 
   // Safe migrations for existing databases
   safeAddColumn('users', 'active', 'INTEGER NOT NULL DEFAULT 1');
