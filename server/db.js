@@ -209,6 +209,24 @@ export function initDatabase() {
   safeAddColumn('users', 'admin_access_level', "TEXT NOT NULL DEFAULT 'SUPER_ADMIN'");
   safeAddColumn('events', 'layout_json', "TEXT NOT NULL DEFAULT '{}'");
   safeAddColumn('passes', 'status', "TEXT NOT NULL DEFAULT 'ACTIVE'");
+  safeAddColumn('stall_registrations', 'preferred_floor', "TEXT NOT NULL DEFAULT ''");
+  safeAddColumn('password_resets', 'role', "TEXT NOT NULL DEFAULT ''");
+
+  // Performance indexes for foreign keys and hot filters
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);
+    CREATE INDEX IF NOT EXISTS idx_events_state ON events(state);
+    CREATE INDEX IF NOT EXISTS idx_events_category ON events(category);
+    CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);
+    CREATE INDEX IF NOT EXISTS idx_stalls_event ON stall_registrations(event_id);
+    CREATE INDEX IF NOT EXISTS idx_stalls_vendor ON stall_registrations(vendor_id);
+    CREATE INDEX IF NOT EXISTS idx_stalls_status ON stall_registrations(status);
+    CREATE INDEX IF NOT EXISTS idx_passes_event ON passes(event_id);
+    CREATE INDEX IF NOT EXISTS idx_passes_customer ON passes(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_passes_status ON passes(status);
+    CREATE INDEX IF NOT EXISTS idx_notifications_email ON notifications(recipient_email);
+    CREATE INDEX IF NOT EXISTS idx_resets_email_role ON password_resets(email, role);
+  `);
 
   // Ensure empty layout_json gets a sensible default layout
   const emptyLayouts = db.prepare("SELECT id, total_stalls FROM events WHERE layout_json IS NULL OR layout_json = '{}' OR layout_json = ''").all();

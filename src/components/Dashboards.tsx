@@ -1,7 +1,7 @@
 import { useEffect, useState, FormEvent, ChangeEvent } from 'react';
 import { motion } from 'framer-motion';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Bell, CheckCircle2, Download, Edit3, ExternalLink, Image as ImageIcon, Layers, Layout, Plus, ShieldCheck, Store, Ticket, Trash2, XCircle } from 'lucide-react';
+import { Bell, CheckCircle2, Copy, Download, Edit3, ExternalLink, Image as ImageIcon, Layers, Layout, Plus, ShieldCheck, Store, Ticket, Trash2, XCircle } from 'lucide-react';
 import { apiFetch, downloadCsv } from '../api';
 import { PassIdCard } from './PassIdCard';
 import { FloorLayoutView } from './FloorLayoutView';
@@ -208,6 +208,38 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
     }
   };
 
+  const handleDuplicateEvent = async (id: number) => {
+    try {
+      await apiFetch(`/api/v1/events/${id}/duplicate`, { method: 'POST' });
+      onToast('Event duplicated as UPCOMING draft!', 'success');
+      loadData();
+    } catch (err: any) { onToast(err.message, 'error'); }
+  };
+
+  const handleDeleteEvent = async (id: number) => {
+    try {
+      await apiFetch(`/api/v1/events/${id}`, { method: 'DELETE' });
+      onToast('Event deleted.', 'success');
+      loadData();
+    } catch (err: any) { onToast(err.message, 'error'); }
+  };
+
+  const handleWithdrawStall = async (id: number) => {
+    try {
+      await apiFetch(`/api/v1/stalls/${id}`, { method: 'DELETE' });
+      onToast('Pending stall application withdrawn.', 'success');
+      loadData();
+    } catch (err: any) { onToast(err.message, 'error'); }
+  };
+
+  const handleCancelPass = async (id: number) => {
+    try {
+      await apiFetch(`/api/v1/passes/${id}/cancel`, { method: 'PATCH' });
+      onToast('Pass cancelled.', 'success');
+      loadData();
+    } catch (err: any) { onToast(err.message, 'error'); }
+  };
+
   const chartData = events.map((ev) => ({
     name: ev.city,
     stalls: ev.approved_stalls ?? 0,
@@ -320,12 +352,28 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                           {ev.city}, {ev.state} · Floors: <strong>{ev.layout?.floors?.length || 1}</strong> · Stalls: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong>
                         </div>
                       </div>
-                      <button
-                        onClick={() => openEditor(ev)}
-                        className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-full bg-[#171933] px-4 py-2 text-xs font-bold text-[#F4D06F] hover:bg-[#E85D04] hover:text-white transition"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" /> Edit Banner, Floors &amp; Stalls
-                      </button>
+                      <div className="flex flex-wrap gap-1.5 self-start sm:self-center">
+                        <button
+                          onClick={() => openEditor(ev)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#171933] px-4 py-2 text-xs font-bold text-[#F4D06F] hover:bg-[#E85D04] hover:text-white transition"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" /> Edit
+                        </button>
+                        <button
+                          onClick={() => handleDuplicateEvent(ev.id)}
+                          title="Duplicate Event"
+                          className="inline-flex items-center justify-center rounded-full border border-[#D4A037]/40 bg-white px-2.5 py-2 text-[#171933] hover:border-[#E85D04]"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteEvent(ev.id)}
+                          title="Delete Event"
+                          className="inline-flex items-center justify-center rounded-full border border-red-200 bg-white px-2.5 py-2 text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                   {events.length === 0 && <p className="text-xs text-[#171933]/60">You have not hosted any events yet.</p>}
@@ -528,12 +576,22 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                           <button onClick={() => handleStallDecision(s.id, 'REJECTED')} className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-[10px] font-bold text-white"><XCircle className="h-3 w-3" /> Reject</button>
                         </div>
                       ) : (
-                        <button
-                          onClick={() => setOpenStallLayoutId((cur) => (cur === s.id ? null : s.id))}
-                          className="inline-flex items-center gap-1 rounded-full bg-[#171933] px-3 py-1 text-[11px] font-bold text-[#F4D06F]"
-                        >
-                          <Layers className="h-3 w-3" /> {openStallLayoutId === s.id ? 'Hide Layout' : 'View Layout'}
-                        </button>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            onClick={() => setOpenStallLayoutId((cur) => (cur === s.id ? null : s.id))}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#171933] px-3 py-1 text-[11px] font-bold text-[#F4D06F]"
+                          >
+                            <Layers className="h-3 w-3" /> {openStallLayoutId === s.id ? 'Hide Layout' : 'View Layout'}
+                          </button>
+                          {s.status === 'PENDING' && (
+                            <button
+                              onClick={() => handleWithdrawStall(s.id)}
+                              className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white px-2.5 py-1 text-[10px] font-bold text-red-600 hover:bg-red-50"
+                            >
+                              Withdraw
+                            </button>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -572,14 +630,25 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                 {passes.map((p) => (
                   <div key={p.id} className="flex flex-col items-center space-y-3">
                     <PassIdCard pass={p} />
-                    <button
-                      type="button"
-                      onClick={() => setOpenPassLayoutId((cur) => (cur === p.id ? null : p.id))}
-                      className="print:hidden inline-flex items-center gap-1.5 rounded-full bg-[#0D7A5F] px-5 py-2 text-xs font-bold text-white shadow hover:bg-emerald-700 transition"
-                    >
-                      <Layers className="h-3.5 w-3.5" />
-                      {openPassLayoutId === p.id ? 'Hide Venue Floor Layout' : 'View Venue Floor Layout'}
-                    </button>
+                    <div className="flex flex-wrap justify-center gap-2 print:hidden">
+                      <button
+                        type="button"
+                        onClick={() => setOpenPassLayoutId((cur) => (cur === p.id ? null : p.id))}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#0D7A5F] px-5 py-2 text-xs font-bold text-white shadow hover:bg-emerald-700 transition"
+                      >
+                        <Layers className="h-3.5 w-3.5" />
+                        {openPassLayoutId === p.id ? 'Hide Venue Floor Layout' : 'View Venue Floor Layout'}
+                      </button>
+                      {!p.checked_in && p.status !== 'CANCELLED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelPass(p.id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-white px-4 py-2 text-xs font-bold text-red-600 hover:bg-red-50 transition"
+                        >
+                          Cancel Pass
+                        </button>
+                      )}
+                    </div>
                     {openPassLayoutId === p.id && (
                       <div className="w-full print:hidden">
                         <FloorLayoutView layout={p.layout} totalStalls={p.total_stalls} />

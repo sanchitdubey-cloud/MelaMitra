@@ -174,8 +174,11 @@ export function HeroSection({
             transition={{ duration: 0.85, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="mt-7 font-display text-4xl sm:text-6xl lg:text-7xl font-black leading-[1.08] tracking-tight text-[#FBF6EC] drop-shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
           >
-            Open the Gate to{' '}
-            <span className="text-brass-gradient">India’s Finest Makers</span>
+            {settings?.hero_title || (
+              <>
+                Open the Gate to <span className="text-brass-gradient">India’s Finest Makers</span>
+              </>
+            )}
           </motion.h1>
 
           <motion.p

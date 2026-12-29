@@ -12,6 +12,15 @@ export function isBrevoConfigured() {
  *    (Works everywhere including Railway, Render, Fly.io where outbound SMTP ports are blocked.)
  * 2) Always logs every message into SQLite `notifications` table for the in-app inbox.
  */
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export async function sendNotification({ to, name = '', subject, body }) {
   let channel = 'EMAIL_LOG';
   let status = 'LOGGED_NO_API_KEY';
@@ -41,8 +50,8 @@ export async function sendNotification({ to, name = '', subject, body }) {
                 <p style="margin:4px 0 0;color:#fbf6ec99;font-size:11px;text-transform:uppercase;letter-spacing:2px;">Celebrate Craft · Make in India</p>
               </div>
               <div style="padding:26px 28px;color:#171933;font-size:14px;line-height:1.65;">
-                <h2 style="margin-top:0;color:#e85d04;font-size:18px;">${subject}</h2>
-                <p style="white-space:pre-line;">${body}</p>
+                <h2 style="margin-top:0;color:#e85d04;font-size:18px;">${escapeHtml(subject)}</h2>
+                <p style="white-space:pre-line;">${escapeHtml(body)}</p>
                 <hr style="border:none;border-top:1px solid #d4a03744;margin:24px 0;" />
                 <p style="margin:0;font-size:12px;color:#17193399;">Namaste from the <strong>MelaMitra</strong> team. Supporting independent Indian artisans &amp; small businesses.</p>
               </div>

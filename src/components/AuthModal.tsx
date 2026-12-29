@@ -93,6 +93,13 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
     }
   }, [open, initialMode, initialRole]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   const resetMessages = () => {
     setError('');
     setNotice('');
@@ -192,7 +199,7 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
     try {
       const data = await apiFetch('/api/v1/auth/forgot-password', {
         method: 'POST',
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, role }),
       });
       setOtpSent(true);
       setDemoOtp(data.demoOtp || '');
@@ -215,7 +222,7 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
     try {
       const data = await apiFetch('/api/v1/auth/reset-password-otp', {
         method: 'POST',
-        body: JSON.stringify({ email, otp, newPassword, confirmPassword }),
+        body: JSON.stringify({ email, role, otp, newPassword, confirmPassword }),
       });
       setNotice(data.message);
       setOtpSent(false);
@@ -240,6 +247,7 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          onClick={onClose}
           className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0F1020]/78 p-4 backdrop-blur-md"
         >
           <motion.div
@@ -247,6 +255,7 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 16 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-[28px] border border-[#D4A037]/40 bg-[#FBF6EC] text-[#171933] shadow-[0_30px_90px_rgba(0,0,0,0.5)]"
           >
             {/* Header */}
