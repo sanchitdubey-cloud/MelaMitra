@@ -609,9 +609,9 @@ export function AdminConsole({
 
         {tab === 'exports' && (
           <div className="space-y-4">
-            <h1 className="font-display text-3xl">CSV Exports</h1>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {(['events', 'users', 'stalls', 'passes'] as const).map((type) => (
+            <h1 className="font-display text-3xl">CSV Exports &amp; Logs</h1>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {(['events', 'users', 'stalls', 'passes', 'audit', 'notifications'] as const).map((type) => (
                 <button
                   key={type}
                   onClick={() => downloadCsv(type)}
@@ -619,7 +619,9 @@ export function AdminConsole({
                 >
                   <Download className="h-6 w-6 text-[#E85D04]" />
                   <div className="mt-3 font-serif-editorial text-lg font-bold capitalize">{type}.csv</div>
-                  <div className="text-xs text-[#171933]/60 mt-1">Download full {type} manifest</div>
+                  <div className="text-xs text-[#171933]/60 mt-1">
+                    {type === 'audit' ? 'Download admin audit logs' : type === 'notifications' ? 'Download Brevo email outbox logs' : `Download full ${type} manifest`}
+                  </div>
                 </button>
               ))}
             </div>
@@ -628,7 +630,17 @@ export function AdminConsole({
 
         {tab === 'audit' && (
           <div className="space-y-4">
-            <h1 className="font-display text-3xl">Audit Logs &amp; Email Outbox</h1>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="font-display text-3xl">Audit Logs &amp; Email Outbox</h1>
+              <div className="flex gap-2">
+                <button onClick={() => downloadCsv('audit')} className="inline-flex items-center gap-1.5 rounded-full bg-[#171933] px-4 py-2 text-xs font-bold text-[#F4D06F]">
+                  <Download className="h-3.5 w-3.5" /> Export Audit CSV
+                </button>
+                <button onClick={() => downloadCsv('notifications')} className="inline-flex items-center gap-1.5 rounded-full bg-[#E85D04] px-4 py-2 text-xs font-bold text-white">
+                  <Download className="h-3.5 w-3.5" /> Export Email Logs CSV
+                </button>
+              </div>
+            </div>
             <div className="rounded-2xl bg-white border border-[#D4A037]/25 p-5 shadow-sm max-h-96 overflow-y-auto space-y-2 text-xs">
               {auditLogs.map((l) => (
                 <div key={l.id} className="border-b border-[#F2E8D5] pb-2 flex justify-between gap-3">

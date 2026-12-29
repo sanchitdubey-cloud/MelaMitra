@@ -25,7 +25,7 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
   return data as T;
 }
 
-export async function downloadCsv(type: 'events' | 'stalls' | 'passes' | 'users') {
+export async function downloadCsv(type: 'events' | 'stalls' | 'passes' | 'users' | 'audit' | 'notifications') {
   const token = getToken();
   const res = await fetch(`/api/v1/export/${type}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},

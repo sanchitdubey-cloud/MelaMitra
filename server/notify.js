@@ -51,9 +51,11 @@ export async function sendNotification({ to, name = '', subject, body }) {
         }),
       });
       if (resp.ok) {
+        const respData = await resp.json().catch(() => ({}));
+        const msgId = respData?.messageId || 'accepted';
         channel = 'BREVO_HTTPS';
-        status = 'SENT_VIA_BREVO';
-        console.log(`[MelaMitra Email] Sent via Brevo HTTPS API: "${subject}" -> ${to}`);
+        status = `SENT (${msgId})`;
+        console.log(`[MelaMitra Email] Sent via Brevo HTTPS API: "${subject}" -> ${to} | from=${fromEmail} | messageId=${msgId}`);
       } else {
         const errText = await resp.text().catch(() => '');
         channel = 'EMAIL_LOG_FALLBACK';

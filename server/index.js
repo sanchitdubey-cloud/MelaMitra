@@ -707,6 +707,10 @@ app.get('/api/v1/export/:type', requireAuth, requireRole('ORGANIZER', 'ADMIN'), 
       : db.prepare('SELECT p.pass_code, p.holder_name, p.holder_email, p.pass_type, p.entry_gate, p.amount_paid, p.status, p.checked_in, e.title AS event_title, p.created_at FROM passes p JOIN events e ON e.id = p.event_id').all();
   } else if (type === 'users' && req.user.role === 'ADMIN') {
     rows = db.prepare('SELECT id, full_name, email, role, active, phone, city, state, organization_name, business_name, gst_or_udyam, created_at FROM users').all();
+  } else if (type === 'audit' && req.user.role === 'ADMIN') {
+    rows = db.prepare('SELECT id, actor_email, action, target_type, target_id, details, created_at FROM admin_audit_logs ORDER BY id DESC').all();
+  } else if (type === 'notifications' && req.user.role === 'ADMIN') {
+    rows = db.prepare('SELECT id, recipient_email, recipient_name, channel, subject, status, created_at FROM notifications ORDER BY id DESC').all();
   } else {
     return res.status(403).json({ error: 'Unknown export type or insufficient permissions.' });
   }
