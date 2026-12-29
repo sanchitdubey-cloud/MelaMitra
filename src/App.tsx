@@ -31,6 +31,8 @@ export default function App() {
   const [view, setView] = useState<PageView>(isAdminHash() ? 'admin' : initialVerifyCode ? 'verify' : 'home');
   const [verifyCode, setVerifyCode] = useState(initialVerifyCode);
   const [notifCount, setNotifCount] = useState(0);
+  const [entityCount, setEntityCount] = useState(0);
+  const [scrollToNotifs, setScrollToNotifs] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -67,11 +69,29 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  useEffect(() => {
-    if (!user) { setNotifCount(0); return; }
+  const refreshCounts = (activeUser: User | null) => {
+    if (!activeUser) { setNotifCount(0); setEntityCount(0); return; }
     apiFetch<{ notifications: unknown[] }>('/api/v1/notifications/mine')
       .then((d) => setNotifCount(d.notifications?.length || 0))
       .catch(() => {});
+
+    if (activeUser.role === 'CUSTOMER') {
+      apiFetch<{ passes: unknown[] }>('/api/v1/passes/mine')
+        .then((d) => setEntityCount(d.passes?.length || 0))
+        .catch(() => setEntityCount(0));
+    } else if (activeUser.role === 'VENDOR') {
+      apiFetch<{ stalls: unknown[] }>('/api/v1/stalls/mine')
+        .then((d) => setEntityCount(d.stalls?.length || 0))
+        .catch(() => setEntityCount(0));
+    } else if (activeUser.role === 'ORGANIZER') {
+      apiFetch<{ events: unknown[] }>('/api/v1/organizer/overview')
+        .then((d) => setEntityCount(d.events?.length || 0))
+        .catch(() => setEntityCount(0));
+    }
+  };
+
+  useEffect(() => {
+    refreshCounts(user);
   }, [user]);
 
   useEffect(() => {
@@ -184,6 +204,12 @@ export default function App() {
               onLogout={handleLogout}
               onReplayGate={() => setGateOpen(true)}
               notifCount={notifCount}
+              entityCount={entityCount}
+              onOpenNotifications={() => {
+                setShowGateway(false);
+                setView('dashboard');
+                setScrollToNotifs((n) => n + 1);
+              }}
             />
 
             <main className="flex-1">
@@ -210,7 +236,16 @@ export default function App() {
                     />
                   )}
                   {view === 'dashboard' && user && user.role !== 'ADMIN' && (
-                    <Dashboards user={user} onToast={showToast} onSettingsUpdated={setSettings} />
+                    <Dashboards
+                      user={user}
+                      onToast={showToast}
+                      onSettingsUpdated={setSettings}
+                      scrollToNotifs={scrollToNotifs}
+                      onCountsChange={(entity, notifs) => {
+                        setEntityCount(entity);
+                        setNotifCount(notifs);
+                      }}
+                    />
                   )}
                   {view === 'verify' && (user?.role === 'ORGANIZER' || user?.role === 'ADMIN') && (
                     <VerifyPassView user={user} initialCode={verifyCode} onToast={showToast} />

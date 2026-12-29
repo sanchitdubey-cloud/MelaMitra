@@ -1,4 +1,4 @@
-import { useEffect, useState, FormEvent, ChangeEvent } from 'react';
+import { useEffect, useRef, useState, FormEvent, ChangeEvent } from 'react';
 import { motion } from 'framer-motion';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Bell, CheckCircle2, Copy, Download, Edit3, ExternalLink, Image as ImageIcon, Layers, Layout, Plus, ShieldCheck, Store, Ticket, Trash2, XCircle } from 'lucide-react';
@@ -12,6 +12,8 @@ interface DashboardsProps {
   user: User;
   onToast: (msg: string, type?: 'success' | 'error') => void;
   onSettingsUpdated?: (s: SiteSettings) => void;
+  scrollToNotifs?: number;
+  onCountsChange?: (entityCount: number, notifCount: number) => void;
 }
 
 const FLOOR_COLORS = ['#E85D04', '#0D7A5F', '#C9184A', '#3B82F6', '#D4A037', '#7C3AED'];
@@ -38,7 +40,19 @@ function BannerHelperNote() {
   );
 }
 
-export function Dashboards({ user, onToast }: DashboardsProps) {
+export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }: DashboardsProps) {
+  const hostFormRef = useRef<HTMLFormElement | null>(null);
+  const editFormRef = useRef<HTMLFormElement | null>(null);
+  const vendorLayoutRef = useRef<HTMLDivElement | null>(null);
+  const passLayoutRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const notifSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const smoothScrollTo = (el: HTMLElement | null) => {
+    if (!el) return;
+    setTimeout(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 90);
+  };
   const [events, setEvents] = useState<FestivalEvent[]>([]);
   const [stalls, setStalls] = useState<StallRegistration[]>([]);
   const [passes, setPasses] = useState<FestivalPass[]>([]);
@@ -73,18 +87,22 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
     try {
       const notifRes = await apiFetch<{ notifications: NotificationItem[] }>('/api/v1/notifications/mine');
       setNotifications(notifRes.notifications);
+      const nCount = notifRes.notifications?.length || 0;
 
       if (user.role === 'CUSTOMER') {
         const passRes = await apiFetch<{ passes: FestivalPass[] }>('/api/v1/passes/mine');
         setPasses(passRes.passes);
+        onCountsChange?.(passRes.passes?.length || 0, nCount);
       } else if (user.role === 'VENDOR') {
         const stallRes = await apiFetch<{ stalls: StallRegistration[] }>('/api/v1/stalls/mine');
         setStalls(stallRes.stalls);
+        onCountsChange?.(stallRes.stalls?.length || 0, nCount);
       } else if (user.role === 'ORGANIZER') {
         const orgRes = await apiFetch('/api/v1/organizer/overview');
         setEvents(orgRes.events);
         setStalls(orgRes.stalls);
         setPasses(orgRes.passes);
+        onCountsChange?.(orgRes.events?.length || 0, nCount);
       }
     } catch (err: any) {
       onToast(err.message, 'error');
@@ -94,6 +112,10 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
   useEffect(() => {
     loadData();
   }, [user.id, user.role]);
+
+  useEffect(() => {
+    if (scrollToNotifs > 0) smoothScrollTo(notifSectionRef.current);
+  }, [scrollToNotifs]);
 
   const handleFileToDataUrl = (e: ChangeEvent<HTMLInputElement>, onDone: (dataUrl: string) => void) => {
     const file = e.target.files?.[0];
@@ -129,6 +151,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
       floors,
       notes: ev.layout?.notes || '',
     });
+    smoothScrollTo(editFormRef.current);
   };
 
   const addFloor = () => {
@@ -269,7 +292,13 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
           {user.role === 'ORGANIZER' && (
             <div className="flex flex-wrap gap-2.5">
               <button
-                onClick={() => setShowHostForm((v) => !v)}
+                onClick={() => {
+                  setShowHostForm((v) => {
+                    const next = !v;
+                    if (next) smoothScrollTo(hostFormRef.current);
+                    return next;
+                  });
+                }}
                 className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#E85D04] to-[#FF8A00] px-5 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-lg"
               >
                 <Plus className="h-4 w-4" /> Host New Event
@@ -286,7 +315,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
 
         {/* ORGANIZER ONLY: Host New Event */}
         {user.role === 'ORGANIZER' && showHostForm && (
-          <motion.form initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} onSubmit={handleHostEvent} className="rounded-3xl border-2 border-[#E85D04]/40 bg-white p-6 sm:p-8 shadow-xl space-y-4">
+          <motion.form ref={hostFormRef} initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} onSubmit={handleHostEvent} className="scroll-mt-24 rounded-3xl border-2 border-[#E85D04]/40 bg-white p-6 sm:p-8 shadow-xl space-y-4">
             <h2 className="font-serif-editorial text-2xl font-bold text-[#171933]">Host a New Brand Festival</h2>
             <div className="grid sm:grid-cols-2 gap-3.5">
               <input required value={evForm.title} onChange={(e) => setEvForm({ ...evForm, title: e.target.value })} placeholder="Festival Title *" className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
@@ -398,7 +427,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
 
             {/* Live Multi-Floor Layout & Banner Editor */}
             {editingEvent && editLayout && (
-              <form onSubmit={handleSaveEdit} className="rounded-3xl border-2 border-[#0D7A5F] bg-white p-6 sm:p-8 shadow-xl space-y-5">
+              <form ref={editFormRef} onSubmit={handleSaveEdit} className="scroll-mt-24 rounded-3xl border-2 border-[#0D7A5F] bg-white p-6 sm:p-8 shadow-xl space-y-5">
                 <div className="flex items-center justify-between">
                   <h3 className="font-serif-editorial text-2xl font-bold inline-flex items-center gap-2">
                     <Layout className="h-5 w-5 text-[#0D7A5F]" /> Editing: {editingEvent.title}
@@ -578,7 +607,13 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
                           <button
-                            onClick={() => setOpenStallLayoutId((cur) => (cur === s.id ? null : s.id))}
+                            onClick={() => {
+                              setOpenStallLayoutId((cur) => {
+                                const next = cur === s.id ? null : s.id;
+                                if (next !== null) smoothScrollTo(vendorLayoutRef.current);
+                                return next;
+                              });
+                            }}
                             className="inline-flex items-center gap-1 rounded-full bg-[#171933] px-3 py-1 text-[11px] font-bold text-[#F4D06F]"
                           >
                             <Layers className="h-3 w-3" /> {openStallLayoutId === s.id ? 'Hide Layout' : 'View Layout'}
@@ -605,7 +640,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
               const chosen = stalls.find((st) => st.id === openStallLayoutId);
               if (!chosen) return null;
               return (
-                <div className="pt-2">
+                <div ref={vendorLayoutRef} className="pt-2 scroll-mt-24">
                   <div className="text-xs font-bold mb-2 text-[#171933]/75">Venue Floor Layout for <strong>{chosen.event_title}</strong>:</div>
                   <FloorLayoutView layout={chosen.layout} totalStalls={chosen.total_stalls} />
                 </div>
@@ -633,7 +668,15 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                     <div className="flex flex-wrap justify-center gap-2 print:hidden">
                       <button
                         type="button"
-                        onClick={() => setOpenPassLayoutId((cur) => (cur === p.id ? null : p.id))}
+                        onClick={() => {
+                          setOpenPassLayoutId((cur) => {
+                            const next = cur === p.id ? null : p.id;
+                            if (next !== null) {
+                              setTimeout(() => passLayoutRefs.current[p.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 90);
+                            }
+                            return next;
+                          });
+                        }}
                         className="inline-flex items-center gap-1.5 rounded-full bg-[#0D7A5F] px-5 py-2 text-xs font-bold text-white shadow hover:bg-emerald-700 transition"
                       >
                         <Layers className="h-3.5 w-3.5" />
@@ -650,7 +693,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                       )}
                     </div>
                     {openPassLayoutId === p.id && (
-                      <div className="w-full print:hidden">
+                      <div ref={(el) => { passLayoutRefs.current[p.id] = el; }} className="w-full print:hidden scroll-mt-24">
                         <FloorLayoutView layout={p.layout} totalStalls={p.total_stalls} />
                       </div>
                     )}
@@ -662,7 +705,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
         )}
 
         {/* Notification Inbox */}
-        <div className="rounded-3xl border border-[#D4A037]/25 bg-white p-6 shadow-md print:hidden">
+        <div ref={notifSectionRef} className="scroll-mt-24 rounded-3xl border border-[#D4A037]/25 bg-white p-6 shadow-md print:hidden">
           <div className="flex items-center gap-2 mb-4">
             <Bell className="h-5 w-5 text-[#E85D04]" />
             <h3 className="font-serif-editorial text-xl font-bold">My Notifications</h3>
