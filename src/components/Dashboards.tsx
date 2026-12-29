@@ -5,6 +5,7 @@ import { Bell, CheckCircle2, Download, Edit3, ExternalLink, Image as ImageIcon, 
 import { apiFetch, downloadCsv } from '../api';
 import { PassIdCard } from './PassIdCard';
 import { FloorLayoutView } from './FloorLayoutView';
+import { PincodeFields } from './PincodeFields';
 import type { EventLayout, FestivalEvent, FestivalPass, NotificationItem, SiteSettings, StallRegistration, User } from '../types';
 
 interface DashboardsProps {
@@ -50,6 +51,10 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
 
   // Organizer Edit Event + Multi-Floor Layout Editor state
   const [editingEvent, setEditingEvent] = useState<FestivalEvent | null>(null);
+  const [editPincode, setEditPincode] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editState, setEditState] = useState('Rajasthan');
+  const [editVenue, setEditVenue] = useState('');
   const [editFee, setEditFee] = useState(4500);
   const [editPassPrice, setEditPassPrice] = useState(199);
   const [editStatus, setEditStatus] = useState<FestivalEvent['status']>('OPEN');
@@ -58,7 +63,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
 
   const [evForm, setEvForm] = useState({
     title: '', tagline: '', category: 'Handloom & Textiles', description: '',
-    city: user.city || '', state: user.state || 'Rajasthan', venue: '',
+    pincode: '', city: user.city || '', state: user.state || 'Rajasthan', venue: '',
     startDate: '2027-03-20', endDate: '2027-03-22', totalStalls: '50',
     stallFee: '4500', passPrice: '199', imageUrl: '/images/event-textiles.jpg',
     heritageTheme: 'Swadeshi Heritage',
@@ -106,6 +111,10 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
 
   const openEditor = (ev: FestivalEvent) => {
     setEditingEvent(ev);
+    setEditPincode('');
+    setEditCity(ev.city);
+    setEditState(ev.state);
+    setEditVenue(ev.venue);
     setEditFee(ev.stall_fee);
     setEditPassPrice(ev.pass_price);
     setEditStatus(ev.status);
@@ -158,6 +167,9 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
       await apiFetch(`/api/v1/events/${editingEvent.id}`, {
         method: 'PUT',
         body: JSON.stringify({
+          venue: editVenue,
+          city: editCity,
+          state: editState,
           totalStalls: totalEditStalls,
           stallFee: Number(editFee),
           passPrice: Number(editPassPrice),
@@ -252,9 +264,15 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                 <option>Eco & Bamboo</option><option>Jewellery & Art</option><option>Multi-Craft Festival</option>
               </select>
               <input required value={evForm.venue} onChange={(e) => setEvForm({ ...evForm, venue: e.target.value })} placeholder="Venue Name *" className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
-              <div className="grid grid-cols-2 gap-2">
-                <input required value={evForm.city} onChange={(e) => setEvForm({ ...evForm, city: e.target.value })} placeholder="City *" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
-                <input required value={evForm.state} onChange={(e) => setEvForm({ ...evForm, state: e.target.value })} placeholder="State *" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
+              <div className="sm:col-span-2">
+                <PincodeFields
+                  pincode={evForm.pincode}
+                  city={evForm.city}
+                  state={evForm.state}
+                  onPincodeChange={(pincode) => setEvForm((prev) => ({ ...prev, pincode }))}
+                  onCityChange={(city) => setEvForm((prev) => ({ ...prev, city }))}
+                  onStateChange={(state) => setEvForm((prev) => ({ ...prev, state }))}
+                />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <input type="date" required value={evForm.startDate} onChange={(e) => setEvForm({ ...evForm, startDate: e.target.value })} className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
@@ -350,6 +368,19 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                     <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => handleFileToDataUrl(e, setEditImageUrl)} className="rounded-xl border border-dashed border-[#D4A037] px-3 py-1.5 text-xs bg-[#FBF6EC]" />
                   </div>
                   <BannerHelperNote />
+                </div>
+
+                {/* Venue & Address with Pincode Auto-fill */}
+                <div className="space-y-2.5">
+                  <input required value={editVenue} onChange={(e) => setEditVenue(e.target.value)} placeholder="Venue Name *" className="w-full rounded-xl border border-[#D4A037]/40 px-3.5 py-2.5 text-sm" />
+                  <PincodeFields
+                    pincode={editPincode}
+                    city={editCity}
+                    state={editState}
+                    onPincodeChange={setEditPincode}
+                    onCityChange={setEditCity}
+                    onStateChange={setEditState}
+                  />
                 </div>
 
                 <div className="grid sm:grid-cols-4 gap-3">
