@@ -1,0 +1,52 @@
+================================================================================
+MELAMITRA — DEMO ACCOUNTS & SAMPLE QR PASS IDs (v2.0)
+================================================================================
+
+Main Site     : http://localhost:3001
+Admin Console : http://localhost:3001/#admin
+
+--------------------------------------------------------------------------------
+1. ADMIN ACCOUNTS (Sign in ONLY at http://localhost:3001/#admin)
+--------------------------------------------------------------------------------
+Role / Level                  Email                        Password     Permissions
+----------------------------  ---------------------------  -----------  -----------------------------------------------------------------------
+Super Admin                   admin@melamitra.in           Admin@123    All 8 permissions
+Content / Banner Sub-Admin    banners.admin@melamitra.in   Banner@123   VIEW_OVERVIEW, MANAGE_BANNERS, MANAGE_UI_SETTINGS
+Operations Sub-Admin          ops.admin@melamitra.in       Ops@123      VIEW_OVERVIEW, MANAGE_EVENTS, MANAGE_USERS, MANAGE_STALLS_PASSES, VIEW_AUDIT_LOGS
+
+--------------------------------------------------------------------------------
+2. ORGANIZER ACCOUNTS (Sign in via Organizer portal)
+--------------------------------------------------------------------------------
+Name              Email                      Password       Notes
+----------------  -------------------------  -------------  -----------------------------------------------
+Meera Deshmukh    organizer@melamitra.in     Organizer@123  Primary demo (matches "Fill Demo Organizer")
+Rohan Nair        rohan@swadeshievents.in    Organizer@123  Kerala / Assam festivals
+Priyanka Iyer     organizer2@melamitra.in    Organizer@123  Secondary organizer demo
+
+--------------------------------------------------------------------------------
+3. VENDOR ACCOUNTS (Sign in via Vendor portal)
+--------------------------------------------------------------------------------
+Name              Email                      Password    Notes
+----------------  -------------------------  ----------  -------------------------------------------
+Ananya Verma      vendor@melamitra.in        Vendor@123  Primary demo (matches "Fill Demo Vendor")
+Vikram Rathore    vikram@neelapottery.in     Vendor@123  Jaipur blue pottery studio
+Arjun Patel       vendor2@melamitra.in       Vendor@123  Secondary vendor demo (Kutch Bandhani)
+
+--------------------------------------------------------------------------------
+4. CUSTOMER ACCOUNTS (Sign in via Customer portal)
+--------------------------------------------------------------------------------
+Name              Email                      Password      Notes
+----------------  -------------------------  ------------  ---------------------------------------------
+Priya Kulkarni    customer@melamitra.in      Customer@123  Primary demo (matches "Fill Demo Customer")
+Siddharth Rao     customer2@melamitra.in     Customer@123  Secondary customer demo
+
+--------------------------------------------------------------------------------
+5. SAMPLE QR PASS IDs (Verify via host Organizer or Admin)
+--------------------------------------------------------------------------------
+Pass Code              Tier               Holder            Event
+---------------------  -----------------  ----------------  -------------------------------------
+MM-PASS-2026-K8R4M2    VIP_ARTISAN        Priya Kulkarni    Royal Rajputana Pottery & Brass Mela
+MM-PASS-2026-J3N7P5    GENERAL            Priya Kulkarni    Kashi & Bandhani Handloom Utsav (Already checked in)
+
+Note: Only the organizer who hosted an event (or an Admin) can verify its QR pass.
+================================================================================
