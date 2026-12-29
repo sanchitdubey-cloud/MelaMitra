@@ -697,16 +697,18 @@ app.post('/api/v1/passes', requireAuth, requireRole('CUSTOMER'), async (req, res
   });
 
   const pass = db.prepare(`
-    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url
-    FROM passes p JOIN events e ON e.id = p.event_id WHERE p.id = ?
+    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url,
+      e.organizer_id, u.full_name AS organizer_name, u.organization_name AS organizer_org
+    FROM passes p JOIN events e ON e.id = p.event_id JOIN users u ON u.id = e.organizer_id WHERE p.id = ?
   `).get(info.lastInsertRowid);
   res.status(201).json({ pass: { ...pass, qrDataUrl } });
 });
 
 app.get('/api/v1/passes/mine', requireAuth, requireRole('CUSTOMER'), async (req, res) => {
   const rows = db.prepare(`
-    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url, e.total_stalls, e.layout_json
-    FROM passes p JOIN events e ON e.id = p.event_id
+    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url, e.total_stalls, e.layout_json,
+      e.organizer_id, u.full_name AS organizer_name, u.organization_name AS organizer_org
+    FROM passes p JOIN events e ON e.id = p.event_id JOIN users u ON u.id = e.organizer_id
     WHERE p.customer_id = ? ORDER BY p.created_at DESC
   `).all(req.user.id);
   const passes = await Promise.all(rows.map(async (p) => {
@@ -717,13 +719,21 @@ app.get('/api/v1/passes/mine', requireAuth, requireRole('CUSTOMER'), async (req,
   res.json({ passes });
 });
 
-app.get('/api/v1/verify/:passCode', async (req, res) => {
+app.get('/api/v1/verify/:passCode', requireAuth, requireRole('ORGANIZER', 'ADMIN'), async (req, res) => {
   const code = String(req.params.passCode || '').trim().toUpperCase();
   const pass = db.prepare(`
-    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url
-    FROM passes p JOIN events e ON e.id = p.event_id WHERE UPPER(p.pass_code) = ?
+    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url,
+      e.organizer_id, u.full_name AS organizer_name, u.organization_name AS organizer_org
+    FROM passes p JOIN events e ON e.id = p.event_id JOIN users u ON u.id = e.organizer_id
+    WHERE UPPER(p.pass_code) = ?
   `).get(code);
   if (!pass) return res.status(404).json({ valid: false, error: 'Pass ID not found in MelaMitra registry.' });
+  if (req.user.role === 'ORGANIZER' && pass.organizer_id !== req.user.id) {
+    return res.status(403).json({
+      valid: false,
+      error: 'Access denied: Only the organizer who hosted this event can verify this QR pass.',
+    });
+  }
   const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${pass.pass_code}`;
   const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 260, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
   res.json({ valid: pass.status !== 'CANCELLED', pass: { ...pass, qrDataUrl } });

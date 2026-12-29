@@ -130,6 +130,9 @@ export interface FestivalPass {
   image_url?: string;
   total_stalls?: number;
   layout?: EventLayout;
+  organizer_id?: number;
+  organizer_name?: string;
+  organizer_org?: string;
   qrDataUrl?: string;
 }
 

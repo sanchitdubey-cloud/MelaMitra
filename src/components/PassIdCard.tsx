@@ -120,8 +120,16 @@ function CardBack({ pass }: { pass: FestivalPass }) {
 
       <div className="mt-4 space-y-2.5 rounded-2xl bg-[#F2E8D5]/80 p-4 text-xs">
         <div className="flex justify-between gap-2">
-          <span className="text-[#171933]/65 shrink-0">Unique Pass ID</span>
-          <span className="font-mono-code font-bold text-right break-all">{pass.pass_code}</span>
+          <span className="text-[#171933]/65 shrink-0">Organizer Name</span>
+          <span className="font-semibold text-right break-words">
+            {pass.organizer_name || 'MelaMitra Host'}{pass.organizer_org ? ` (${pass.organizer_org})` : ''}
+          </span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-[#171933]/65 shrink-0">Organizer ID</span>
+          <span className="font-mono-code font-bold text-[#E85D04] text-right">
+            {pass.organizer_id ? `MM-ORG-${String(pass.organizer_id).padStart(4, '0')}` : '—'}
+          </span>
         </div>
         <div className="flex justify-between gap-2">
           <span className="text-[#171933]/65 shrink-0">Holder</span>
