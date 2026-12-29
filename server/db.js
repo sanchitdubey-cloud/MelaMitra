@@ -101,6 +101,50 @@ function migrateUsersUniqueConstraint() {
   }
 }
 
+function migrateStallsStatusConstraint() {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'stall_registrations'").get();
+  if (!row?.sql) return;
+  if (row.sql.includes("'REVOKED'")) return;
+
+  console.log("[MelaMitra DB] Migrating stall_registrations status CHECK to include 'REVOKED'...");
+  const hasPreferredFloor = db.prepare('PRAGMA table_info(stall_registrations)').all().some((c) => c.name === 'preferred_floor');
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.exec(`
+      CREATE TABLE stall_registrations_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id INTEGER NOT NULL,
+        vendor_id INTEGER NOT NULL,
+        stall_name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        space_size TEXT NOT NULL DEFAULT '10x10 ft',
+        needs_power INTEGER NOT NULL DEFAULT 1,
+        preferred_floor TEXT NOT NULL DEFAULT '',
+        stall_number TEXT,
+        status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED','REVOKED')),
+        fee_paid REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(event_id, vendor_id),
+        FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+        FOREIGN KEY (vendor_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      INSERT INTO stall_registrations_new (id, event_id, vendor_id, stall_name, category, description, space_size, needs_power, preferred_floor, stall_number, status, fee_paid, created_at)
+      SELECT id, event_id, vendor_id, stall_name, category, description, space_size, needs_power, ${hasPreferredFloor ? "COALESCE(preferred_floor, '')" : "''"}, stall_number, status, fee_paid, created_at FROM stall_registrations;
+      DROP TABLE stall_registrations;
+      ALTER TABLE stall_registrations_new RENAME TO stall_registrations;
+    `);
+    db.exec('COMMIT;');
+    console.log('[MelaMitra DB] stall_registrations migration complete — existing stalls preserved!');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
 function safeAddColumn(table, column, definition) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
   if (!cols.includes(column)) {
@@ -253,6 +297,8 @@ export function initDatabase() {
 
   // Auto-migrate legacy `users` table that had `email UNIQUE` instead of `UNIQUE(email, role)`
   migrateUsersUniqueConstraint();
+  // Auto-migrate legacy `stall_registrations` table missing `'REVOKED'` in status CHECK
+  migrateStallsStatusConstraint();
 
   // Safe migrations for existing databases
   safeAddColumn('users', 'active', 'INTEGER NOT NULL DEFAULT 1');
