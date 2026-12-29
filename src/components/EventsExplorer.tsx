@@ -1,0 +1,462 @@
+import { useEffect, useState, FormEvent } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Calendar, CheckCircle2, MapPin, Search, SlidersHorizontal, Store, Ticket, X } from 'lucide-react';
+import { apiFetch } from '../api';
+import { TiltCard } from './TiltCard';
+import { PassIdCard } from './PassIdCard';
+import type { FestivalEvent, FestivalPass, StallRegistration, User } from '../types';
+
+interface EventsExplorerProps {
+  user: User | null;
+  initialEvent?: FestivalEvent | null;
+  onClearInitial?: () => void;
+  onRequireAuth: (mode?: 'login' | 'signup') => void;
+  onToast: (msg: string, type?: 'success' | 'error') => void;
+}
+
+export function EventsExplorer({
+  user,
+  initialEvent,
+  onClearInitial,
+  onRequireAuth,
+  onToast,
+}: EventsExplorerProps) {
+  const [events, setEvents] = useState<FestivalEvent[]>([]);
+  const [states, setStates] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [q, setQ] = useState('');
+  const [stateFilter, setStateFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [sort, setSort] = useState('date_asc');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(false);
+
+  // Detail modal
+  const [activeEvent, setActiveEvent] = useState<FestivalEvent | null>(initialEvent || null);
+  const [approvedStalls, setApprovedStalls] = useState<StallRegistration[]>([]);
+  const [modalTab, setModalTab] = useState<'overview' | 'pass' | 'stall'>('overview');
+  const [issuedPass, setIssuedPass] = useState<FestivalPass | null>(null);
+
+  // Pass booking form
+  const [passType, setPassType] = useState<'GENERAL' | 'FAMILY' | 'VIP_ARTISAN'>('GENERAL');
+  const [holderName, setHolderName] = useState(user?.full_name || '');
+  const [holderPhone, setHolderPhone] = useState(user?.phone || '');
+  const [submitting, setSubmitting] = useState(false);
+
+  // Stall registration form
+  const [stallName, setStallName] = useState(user?.business_name || '');
+  const [stallCat, setStallCat] = useState(user?.category_focus || 'Handloom & Textiles');
+  const [stallDesc, setStallDesc] = useState('');
+  const [spaceSize, setSpaceSize] = useState('10x10 ft');
+  const [needsPower, setNeedsPower] = useState(true);
+
+  useEffect(() => {
+    if (user) {
+      setHolderName((v) => v || user.full_name);
+      setHolderPhone((v) => v || user.phone);
+      setStallName((v) => v || user.business_name || '');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (initialEvent) {
+      openEvent(initialEvent);
+      onClearInitial?.();
+    }
+  }, [initialEvent]);
+
+  const loadEvents = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ q, state: stateFilter, category: categoryFilter, sort, page: String(page), limit: '6' });
+      const data = await apiFetch(`/api/v1/events?${params.toString()}`);
+      setEvents(data.events);
+      setStates(data.filters.states);
+      setCategories(data.filters.categories);
+      setTotalPages(data.pagination.totalPages);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadEvents();
+  }, [q, stateFilter, categoryFilter, sort, page]);
+
+  const openEvent = async (ev: FestivalEvent) => {
+    setActiveEvent(ev);
+    setIssuedPass(null);
+    setModalTab('overview');
+    try {
+      const detail = await apiFetch(`/api/v1/events/${ev.id}`);
+      setActiveEvent(detail.event);
+      setApprovedStalls(detail.stalls);
+    } catch {
+      setApprovedStalls([]);
+    }
+  };
+
+  const handleBookPass = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user) return onRequireAuth('login');
+    if (!activeEvent) return;
+    setSubmitting(true);
+    try {
+      const data = await apiFetch<{ pass: FestivalPass }>('/api/v1/passes', {
+        method: 'POST',
+        body: JSON.stringify({ eventId: activeEvent.id, passType, holderName, holderPhone }),
+      });
+      setIssuedPass(data.pass);
+      onToast(`Pass ${data.pass.pass_code} issued!`, 'success');
+    } catch (err: any) {
+      onToast(err.message, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRegisterStall = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user) return onRequireAuth('signup');
+    if (!activeEvent) return;
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/v1/stalls', {
+        method: 'POST',
+        body: JSON.stringify({ eventId: activeEvent.id, stallName, category: stallCat, description: stallDesc, spaceSize, needsPower }),
+      });
+      onToast('Stall registration submitted for organizer approval!', 'success');
+      setModalTab('overview');
+      setStallDesc('');
+    } catch (err: any) {
+      onToast(err.message, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="min-h-screen bg-jali pt-28 pb-24 px-6">
+      <div className="mx-auto max-w-7xl">
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="text-center max-w-3xl mx-auto">
+          <span className="text-xs font-extrabold uppercase tracking-[0.28em] text-[#E85D04]">
+            Pan-India Festival Directory
+          </span>
+          <h1 className="mt-2 font-display text-3xl sm:text-5xl text-[#171933]">
+            Discover Living <span className="text-saffron-gradient">Brand Festivals</span>
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-[#171933]/70">
+            Filter by state, craft category, or date. Book your holographic QR pass or register your small business stall.
+          </p>
+        </motion.div>
+
+        {/* Search & Filter Bar */}
+        <div className="mt-10 rounded-3xl border border-[#D4A037]/30 bg-white/90 p-4 sm:p-5 shadow-[0_14px_40px_rgba(23,25,51,0.07)] grid gap-3 md:grid-cols-4">
+          <div className="relative md:col-span-2">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#171933]/45" />
+            <input
+              value={q}
+              onChange={(e) => { setQ(e.target.value); setPage(1); }}
+              placeholder="Search festival, city, craft, or state..."
+              className="w-full rounded-xl border border-[#D4A037]/35 bg-[#FBF6EC] pl-10 pr-4 py-2.5 text-sm focus:border-[#E85D04] focus:outline-none"
+            />
+          </div>
+          <select
+            value={stateFilter}
+            onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}
+            className="rounded-xl border border-[#D4A037]/35 bg-[#FBF6EC] px-3.5 py-2.5 text-sm"
+          >
+            <option value="ALL">All States</option>
+            {states.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="rounded-xl border border-[#D4A037]/35 bg-[#FBF6EC] px-3.5 py-2.5 text-sm"
+          >
+            <option value="date_asc">Soonest First</option>
+            <option value="price_asc">Pass Price: Low → High</option>
+            <option value="price_desc">Pass Price: High → Low</option>
+            <option value="stalls_desc">Most Stalls</option>
+          </select>
+        </div>
+
+        {/* Category Pills */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 text-[#E85D04] mr-1" />
+          {['ALL', ...categories].map((cat) => (
+            <button
+              key={cat}
+              onClick={() => { setCategoryFilter(cat); setPage(1); }}
+              className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                categoryFilter === cat
+                  ? 'bg-[#171933] text-[#F4D06F] shadow'
+                  : 'bg-white/80 text-[#171933]/75 border border-[#D4A037]/25 hover:border-[#E85D04]'
+              }`}
+            >
+              {cat === 'ALL' ? 'All Crafts' : cat}
+            </button>
+          ))}
+        </div>
+
+        {/* Events Grid */}
+        {loading ? (
+          <div className="mt-16 text-center text-sm font-semibold text-[#171933]/60">Loading heritage courtyards...</div>
+        ) : events.length === 0 ? (
+          <div className="mt-16 rounded-3xl border border-dashed border-[#D4A037] bg-white/70 p-14 text-center">
+            <p className="font-serif-editorial text-xl font-bold">No matching festivals found</p>
+            <p className="text-sm text-[#171933]/60 mt-1">Try clearing your search or choosing another state.</p>
+          </div>
+        ) : (
+          <div className="mt-10 grid gap-7 md:grid-cols-2 lg:grid-cols-3">
+            {events.map((ev, i) => (
+              <motion.div
+                key={ev.id}
+                initial={{ opacity: 0, y: 32 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: i * 0.05 }}
+              >
+                <TiltCard className="h-full rounded-3xl">
+                  <article
+                    onClick={() => openEvent(ev)}
+                    className="group cursor-pointer h-full overflow-hidden rounded-3xl border border-[#D4A037]/25 bg-white shadow-[0_16px_42px_rgba(23,25,51,0.08)] flex flex-col"
+                  >
+                    <div className="relative h-52 overflow-hidden">
+                      <img src={ev.image_url} alt={ev.title} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#0F1020]/75 via-transparent to-transparent" />
+                      <span className="absolute top-3.5 left-3.5 rounded-full bg-[#0F1020]/80 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#F4D06F]">
+                        {ev.category}
+                      </span>
+                      <span className={`absolute top-3.5 right-3.5 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${ev.status === 'OPEN' ? 'bg-[#0D7A5F] text-white' : 'bg-[#D4A037] text-[#0F1020]'}`}>
+                        {ev.status}
+                      </span>
+                      <span className="absolute bottom-3 left-4 inline-flex items-center gap-1 text-xs font-semibold text-white">
+                        <MapPin className="h-3.5 w-3.5 text-[#FF9F1C]" /> {ev.city}, {ev.state}
+                      </span>
+                    </div>
+                    <div className="p-5 flex flex-col flex-1">
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-[#171933]/55">
+                        <Calendar className="h-3.5 w-3.5 text-[#E85D04]" />
+                        {ev.start_date} — {ev.end_date}
+                      </div>
+                      <h3 className="mt-2 font-serif-editorial text-xl font-bold text-[#171933] group-hover:text-[#E85D04] transition">
+                        {ev.title}
+                      </h3>
+                      <p className="mt-1.5 text-xs text-[#171933]/65 line-clamp-2 flex-1">{ev.tagline}</p>
+                      <div className="mt-4 pt-3.5 border-t border-[#D4A037]/20 flex items-center justify-between text-xs font-bold">
+                        <span className="text-[#0D7A5F]">Pass ₹{ev.pass_price}</span>
+                        <span className="text-[#E85D04]">{ev.booked_stalls || 0}/{ev.total_stalls} Stalls</span>
+                      </div>
+                    </div>
+                  </article>
+                </TiltCard>
+              </motion.div>
+            ))}
+          </div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="mt-10 flex justify-center gap-2">
+            {Array.from({ length: totalPages }).map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setPage(i + 1)}
+                className={`h-9 w-9 rounded-full text-xs font-bold transition ${
+                  page === i + 1 ? 'bg-[#171933] text-[#F4D06F]' : 'bg-white border border-[#D4A037]/30'
+                }`}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* EVENT DETAIL MODAL */}
+      <AnimatePresence>
+        {activeEvent && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[85] flex items-center justify-center bg-[#0F1020]/75 p-4 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.93, y: 24 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-[28px] border border-[#D4A037]/40 bg-[#FBF6EC] shadow-2xl"
+            >
+              <button
+                onClick={() => setActiveEvent(null)}
+                className="fixed sm:absolute top-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-[#0F1020]/80 text-white hover:bg-[#E85D04] transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <div className="relative h-56 sm:h-64 overflow-hidden">
+                <img src={activeEvent.image_url} alt={activeEvent.title} className="h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0F1020] via-[#0F1020]/30 to-transparent" />
+                <div className="absolute bottom-5 left-6 right-6 text-white">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#F4D06F]">
+                    {activeEvent.heritage_theme}
+                  </span>
+                  <h2 className="mt-1 font-display text-2xl sm:text-3xl">{activeEvent.title}</h2>
+                  <p className="mt-1 text-xs text-white/80 flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-[#FF9F1C]" />{activeEvent.venue}, {activeEvent.city}</span>
+                    <span className="inline-flex items-center gap-1"><Calendar className="h-3.5 w-3.5 text-[#FF9F1C]" />{activeEvent.start_date}</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Tabs */}
+              <div className="flex gap-1 bg-[#F2E8D5] p-1.5 mx-6 mt-5 rounded-full">
+                {[
+                  { id: 'overview' as const, label: 'Overview' },
+                  { id: 'pass' as const, label: 'Book QR Pass', icon: Ticket },
+                  { id: 'stall' as const, label: 'Register Stall', icon: Store },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => setModalTab(t.id)}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
+                      modalTab === t.id ? 'bg-[#171933] text-[#F4D06F]' : 'text-[#171933]/70'
+                    }`}
+                  >
+                    {t.icon && <t.icon className="h-3.5 w-3.5" />}
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-6">
+                {modalTab === 'overview' && (
+                  <div className="space-y-5">
+                    <p className="text-sm leading-relaxed text-[#171933]/80">{activeEvent.description}</p>
+                    <div className="grid grid-cols-3 gap-3 text-center">
+                      <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Entry Pass</div>
+                        <div className="font-serif-editorial text-xl font-bold text-[#0D7A5F]">₹{activeEvent.pass_price}</div>
+                      </div>
+                      <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Stall Fee</div>
+                        <div className="font-serif-editorial text-xl font-bold text-[#E85D04]">₹{activeEvent.stall_fee.toLocaleString('en-IN')}</div>
+                      </div>
+                      <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Capacity</div>
+                        <div className="font-serif-editorial text-xl font-bold text-[#171933]">{activeEvent.total_stalls} Stalls</div>
+                      </div>
+                    </div>
+                    {approvedStalls.length > 0 && (
+                      <div>
+                        <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/65 mb-2.5">
+                          Confirmed Artisan Stalls ({approvedStalls.length})
+                        </h4>
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          {approvedStalls.map((s) => (
+                            <div key={s.id} className="rounded-xl bg-white border border-[#D4A037]/20 p-3 text-xs">
+                              <div className="flex justify-between font-bold">
+                                <span>{s.stall_name}</span>
+                                <span className="font-mono-code text-[#0D7A5F]">{s.stall_number}</span>
+                              </div>
+                              <div className="text-[#171933]/60 mt-0.5">{s.category} · {s.vendor_city}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {modalTab === 'pass' && (
+                  issuedPass ? (
+                    <div className="flex flex-col items-center">
+                      <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-1.5 text-xs font-bold text-emerald-800">
+                        <CheckCircle2 className="h-4 w-4" /> Your Digital ID Pass is Ready! Click card to flip.
+                      </div>
+                      <PassIdCard pass={issuedPass} />
+                    </div>
+                  ) : (
+                    <form onSubmit={handleBookPass} className="space-y-4">
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        {[
+                          { id: 'GENERAL' as const, label: 'General Entry', mult: 1 },
+                          { id: 'FAMILY' as const, label: 'Family (4x)', mult: 3 },
+                          { id: 'VIP_ARTISAN' as const, label: 'VIP Artisan', mult: 4.5 },
+                        ].map((tier) => (
+                          <button
+                            key={tier.id}
+                            type="button"
+                            onClick={() => setPassType(tier.id)}
+                            className={`rounded-2xl border-2 p-3 text-left transition ${
+                              passType === tier.id ? 'border-[#E85D04] bg-[#E85D04]/10' : 'border-[#D4A037]/25 bg-white'
+                            }`}
+                          >
+                            <div className="text-xs font-extrabold">{tier.label}</div>
+                            <div className="font-serif-editorial text-lg font-bold text-[#0D7A5F]">
+                              ₹{Math.round(activeEvent.pass_price * tier.mult)}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <input required value={holderName} onChange={(e) => setHolderName(e.target.value)} placeholder="Full Name on ID Card *" className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
+                        <input value={holderPhone} onChange={(e) => setHolderPhone(e.target.value)} placeholder="Phone Number" className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
+                      </div>
+                      <button
+                        disabled={submitting}
+                        className="w-full rounded-xl bg-gradient-to-r from-[#0D7A5F] to-[#10B981] py-3.5 text-sm font-extrabold text-white shadow-lg"
+                      >
+                        {user ? (submitting ? 'Generating QR Pass...' : 'Confirm & Generate Digital ID Card') : 'Sign In to Book Pass'}
+                      </button>
+                    </form>
+                  )
+                )}
+
+                {modalTab === 'stall' && (
+                  <form onSubmit={handleRegisterStall} className="space-y-4">
+                    {user && user.role !== 'VENDOR' && user.role !== 'ADMIN' && (
+                      <div className="rounded-xl bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs text-amber-800 font-semibold">
+                        Tip: Stall registrations require a Vendor account. Sign up as a Vendor to showcase your brand!
+                      </div>
+                    )}
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <input required value={stallName} onChange={(e) => setStallName(e.target.value)} placeholder="Shop / Brand Name *" className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
+                      <select value={stallCat} onChange={(e) => setStallCat(e.target.value)} className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm">
+                        <option>Handloom & Textiles</option>
+                        <option>Pottery & Decor</option>
+                        <option>Spices & Wellness</option>
+                        <option>Eco & Bamboo</option>
+                        <option>Jewellery & Art</option>
+                      </select>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <select value={spaceSize} onChange={(e) => setSpaceSize(e.target.value)} className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm">
+                        <option>8x8 ft</option>
+                        <option>10x10 ft</option>
+                        <option>12x12 ft Corner</option>
+                      </select>
+                      <label className="flex items-center gap-2 rounded-xl bg-white border border-[#D4A037]/35 px-4 py-2.5 text-xs font-semibold cursor-pointer">
+                        <input type="checkbox" checked={needsPower} onChange={(e) => setNeedsPower(e.target.checked)} className="accent-[#E85D04]" />
+                        Include Power & Lighting Point
+                      </label>
+                    </div>
+                    <textarea value={stallDesc} onChange={(e) => setStallDesc(e.target.value)} rows={3} placeholder="Tell visitors about your handmade / Make in India products..." className="w-full rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
+                    <button
+                      disabled={submitting}
+                      className="w-full rounded-xl bg-gradient-to-r from-[#E85D04] to-[#C9184A] py-3.5 text-sm font-extrabold text-white shadow-lg"
+                    >
+                      {submitting ? 'Submitting...' : `Submit Stall Application (₹${activeEvent.stall_fee.toLocaleString('en-IN')})`}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}

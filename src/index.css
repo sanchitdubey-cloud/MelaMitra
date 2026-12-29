@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+:root {
+  --khadi: #fbf6ec;
+  --khadi-deep: #f2e8d5;
+  --indigo: #0f1020;
+  --indigo-soft: #171933;
+  --saffron: #e85d04;
+  --saffron-bright: #ff8a00;
+  --rani: #c9184a;
+  --brass: #d4a037;
+  --brass-bright: #f4d06f;
+  --emerald: #0d7a5f;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: 'Cinzel Decorative', 'Playfair Display', Georgia, serif;
+}
+
+.font-serif-editorial {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Subtle Indian jali / paisley woven background texture */
+.bg-jali {
+  background-image:
+    radial-gradient(circle at 20px 20px, rgba(212, 160, 55, 0.08) 1.5px, transparent 1.5px),
+    radial-gradient(circle at 0px 0px, rgba(232, 93, 4, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.bg-royal-night {
+  background: radial-gradient(circle at 50% 20%, #262952 0%, #14162c 48%, #0b0c18 100%);
+}
+
+/* Shimmering brass gold text */
+.text-brass-gradient {
+  background: linear-gradient(110deg, #b8821d 0%, #f4d06f 35%, #d4a037 55%, #ffe699 80%, #b8821d 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: brassShimmer 6s linear infinite;
+}
+
+.text-saffron-gradient {
+  background: linear-gradient(120deg, #e85d04 0%, #ff8a00 45%, #c9184a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes brassShimmer {
+  0% { background-position: 0% center; }
+  100% { background-position: 200% center; }
+}
+
+@keyframes marqueeScroll {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 32s linear infinite;
+}
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes slowSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-slow-spin {
+  animation: slowSpin 48s linear infinite;
+}
+
+@keyframes swayGarland {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(1.5deg); }
+}
+
+.animate-sway {
+  transform-origin: top center;
+  animation: swayGarland 4.5s ease-in-out infinite;
+}
+
+/* 3D Helpers */
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Decorative carved door pattern */
+.gate-wood-panel {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(212, 160, 55, 0.16), transparent 60%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.18) 0px,
+      rgba(0, 0, 0, 0.18) 2px,
+      transparent 2px,
+      transparent 26px
+    ),
+    linear-gradient(160deg, #3b1c14 0%, #24100d 55%, #160908 100%);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.65);
+}
+
+/* Custom warm scrollbar */
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: #f2e8d5; }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #d4a037, #e85d04);
+  border-radius: 999px;
+  border: 2px solid #f2e8d5;
+}
+/* Print pass styles */
+@media print {
+  body * { visibility: hidden; }
+  .print-pass-area, .print-pass-area * { visibility: visible; }
+  .print-pass-area { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: white; }
+}

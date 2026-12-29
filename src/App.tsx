@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { apiFetch, getToken, setToken } from './api';
+import { ShopGateIntro } from './components/ShopGateIntro';
+import { Navbar } from './components/Navbar';
+import { HeroSection } from './components/HeroSection';
+import { EventsExplorer } from './components/EventsExplorer';
+import { AuthModal } from './components/AuthModal';
+import { Dashboards } from './components/Dashboards';
+import { VerifyPassView } from './components/VerifyPassView';
+import { ApiDocsView } from './components/ApiDocsView';
+import { Footer } from './components/Footer';
+import type { FestivalEvent, PageView, SiteSettings, User } from './types';
+
+export default function App() {
+  const [gateOpen, setGateOpen] = useState(true);
+  const [view, setView] = useState<PageView>('home');
+  const [user, setUser] = useState<User | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [stats, setStats] = useState({ totalEvents: 6, totalStalls: 4, totalPasses: 2, totalStates: 6 });
+  const [featuredEvents, setFeaturedEvents] = useState<FestivalEvent[]>([]);
+  const [selectedEvent, setSelectedEvent] = useState<FestivalEvent | null>(null);
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+
+  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3800);
+  };
+
+  useEffect(() => {
+    apiFetch<{ settings: SiteSettings }>('/api/v1/settings').then((d) => setSettings(d.settings)).catch(() => {});
+    apiFetch('/api/v1/stats').then((d) => setStats(d)).catch(() => {});
+    apiFetch('/api/v1/events?limit=6').then((d) => setFeaturedEvents(d.events || [])).catch(() => {});
+    if (getToken()) {
+      apiFetch<{ user: User }>('/api/v1/auth/me')
+        .then((d) => setUser(d.user))
+        .catch(() => setToken(null));
+    }
+  }, []);
+
+  const navigate = (next: PageView) => {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openAuth = (mode: 'login' | 'signup' = 'login') => {
+    setAuthMode(mode);
+    setAuthOpen(true);
+  };
+
+  const handleLogout = () => {
+    setToken(null);
+    setUser(null);
+    navigate('home');
+    showToast('Signed out gracefully.', 'success');
+  };
+
+  const handleSelectEvent = (ev: FestivalEvent) => {
+    setSelectedEvent(ev);
+    navigate('events');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FBF6EC] text-[#171933]">
+      {/* Signature Shop-Gate 3D Opening Animation */}
+      <ShopGateIntro open={gateOpen} onComplete={() => setGateOpen(false)} />
+
+      {/* Main Website pops out gracefully behind the opening gate */}
+      <motion.div
+        animate={{ scale: gateOpen ? 0.94 : 1 }}
+        transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+        className="flex min-h-screen flex-col origin-center"
+      >
+        <Navbar
+          view={view}
+          setView={navigate}
+          user={user}
+          onOpenAuth={openAuth}
+          onLogout={handleLogout}
+          onReplayGate={() => setGateOpen(true)}
+        />
+
+        <main className="flex-1">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={view}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.28 }}
+            >
+              {view === 'home' && (
+                <HeroSection
+                  settings={settings}
+                  stats={stats}
+                  featuredEvents={featuredEvents}
+                  onExplore={() => navigate('events')}
+                  onOpenAuth={openAuth}
+                  onSelectEvent={handleSelectEvent}
+                  setView={navigate}
+                />
+              )}
+              {view === 'events' && (
+                <EventsExplorer
+                  user={user}
+                  initialEvent={selectedEvent}
+                  onClearInitial={() => setSelectedEvent(null)}
+                  onRequireAuth={openAuth}
+                  onToast={showToast}
+                />
+              )}
+              {view === 'dashboard' && user && (
+                <Dashboards user={user} onToast={showToast} onSettingsUpdated={setSettings} />
+              )}
+              {view === 'verify' && <VerifyPassView user={user} onToast={showToast} />}
+              {view === 'api-docs' && <ApiDocsView />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        <Footer settings={settings} setView={navigate} onOpenAuth={openAuth} />
+      </motion.div>
+
+      <AuthModal
+        open={authOpen}
+        initialMode={authMode}
+        onClose={() => setAuthOpen(false)}
+        onSuccess={(u) => {
+          setUser(u);
+          navigate('dashboard');
+          showToast(`Welcome, ${u.full_name}!`, 'success');
+        }}
+      />
+
+      {/* Floating Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 30, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20 }}
+            className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[120] inline-flex items-center gap-2 rounded-full px-5 py-3 text-xs sm:text-sm font-bold shadow-2xl ${
+              toast.type === 'success' ? 'bg-[#0D7A5F] text-white' : 'bg-[#C9184A] text-white'
+            }`}
+          >
+            {toast.type === 'success' ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+            {toast.msg}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
