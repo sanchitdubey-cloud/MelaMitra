@@ -455,7 +455,19 @@ export function EventsExplorer({
                       </div>
                       <div className="grid sm:grid-cols-2 gap-3">
                         <input required value={holderName} onChange={(e) => setHolderName(e.target.value)} placeholder="Full Name on ID Card *" className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
-                        <input value={holderPhone} onChange={(e) => setHolderPhone(e.target.value)} placeholder="Phone Number" className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
+                        <div className="flex items-center rounded-xl border border-[#D4A037]/35 bg-white overflow-hidden">
+                          <span className="px-3 py-2.5 text-xs font-extrabold text-[#171933]/70 bg-[#F2E8D5] border-r border-[#D4A037]/30 select-none">+91</span>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            pattern="[0-9]{10}"
+                            maxLength={10}
+                            value={holderPhone.replace(/^\+91\s*/, '').replace(/\D/g, '').slice(0, 10)}
+                            onChange={(e) => setHolderPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                            placeholder="10-digit Mobile"
+                            className="flex-1 px-3 py-2.5 text-sm bg-transparent focus:outline-none font-mono-code"
+                          />
+                        </div>
                       </div>
                       <button
                         disabled={submitting}

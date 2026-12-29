@@ -187,6 +187,10 @@ app.post('/api/v1/auth/signup', async (req, res) => {
   if (!fullName?.trim() || !email?.trim() || !password || password.length < 6) {
     return res.status(400).json({ error: 'Full name, valid email, and password (min 6 chars) are required.' });
   }
+  const phoneDigits = String(phone || '').replace(/^\+91\s*/, '').replace(/\D/g, '');
+  if (phone && phoneDigits.length !== 10) {
+    return res.status(400).json({ error: 'Mobile number must be exactly 10 digits (excluding +91).' });
+  }
   const allowedRoles = ['ORGANIZER', 'VENDOR', 'CUSTOMER'];
   const normalizedRole = allowedRoles.includes(String(role).toUpperCase()) ? String(role).toUpperCase() : null;
   if (!normalizedRole) {

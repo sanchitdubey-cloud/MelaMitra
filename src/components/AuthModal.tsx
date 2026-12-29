@@ -60,6 +60,8 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [pinStatus, setPinStatus] = useState<'idle' | 'loading' | 'found' | 'not-found'>('idle');
   const [city, setCity] = useState('');
   const [state, setState] = useState('Maharashtra');
   const [organizationName, setOrganizationName] = useState('');
@@ -121,15 +123,52 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
     }
   };
 
+  const handlePhoneChange = (val: string) => {
+    const digits = val.replace(/\D/g, '').slice(0, 10);
+    setPhone(digits);
+  };
+
+  const handlePincodeChange = async (val: string) => {
+    const digits = val.replace(/\D/g, '').slice(0, 6);
+    setPincode(digits);
+    if (digits.length < 6) {
+      setPinStatus('idle');
+      return;
+    }
+    setPinStatus('loading');
+    try {
+      const resp = await fetch(`https://api.postalpincode.in/pincode/${digits}`);
+      const json = await resp.json();
+      const post = json?.[0]?.PostOffice?.[0];
+      if (json?.[0]?.Status === 'Success' && post) {
+        setCity(post.District || post.Block || post.Name || '');
+        const matchedState = INDIAN_STATES.find(
+          (st) => st.toLowerCase() === String(post.State || '').toLowerCase()
+        );
+        if (matchedState) setState(matchedState);
+        else if (post.State) setState(post.State);
+        setPinStatus('found');
+      } else {
+        setPinStatus('not-found');
+      }
+    } catch {
+      setPinStatus('not-found');
+    }
+  };
+
   const handleSignup = async (e: FormEvent) => {
     e.preventDefault();
     resetMessages();
+    if (!/^\d{10}$/.test(phone)) {
+      setError('Please enter a valid 10-digit mobile number (excluding +91).');
+      return;
+    }
     setLoading(true);
     try {
       const data = await apiFetch<{ token: string; user: User }>('/api/v1/auth/signup', {
         method: 'POST',
         body: JSON.stringify({
-          fullName, email, password, role, phone, city, state,
+          fullName, email, password, role, phone: `+91 ${phone}`, city, state,
           organizationName: role === 'ORGANIZER' ? organizationName : undefined,
           businessName: role === 'VENDOR' ? businessName : undefined,
           gstOrUdyam: role !== 'CUSTOMER' ? gstOrUdyam : undefined,
@@ -385,16 +424,45 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
                     <form onSubmit={handleSignup} className="space-y-3.5">
                       <div className="grid sm:grid-cols-2 gap-3">
                         <input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name *" className="rounded-xl border border-[#D4A037]/35 bg-white px-3.5 py-2.5 text-sm" />
-                        <input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Mobile Number (+91) *" className="rounded-xl border border-[#D4A037]/35 bg-white px-3.5 py-2.5 text-sm" />
+                        <div className="flex items-center rounded-xl border border-[#D4A037]/35 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-[#E85D04]/25 focus-within:border-[#E85D04]">
+                          <span className="px-3 py-2.5 text-xs font-extrabold text-[#171933]/70 bg-[#F2E8D5] border-r border-[#D4A037]/30 select-none">
+                            +91
+                          </span>
+                          <input
+                            required
+                            type="tel"
+                            inputMode="numeric"
+                            pattern="[0-9]{10}"
+                            maxLength={10}
+                            value={phone}
+                            onChange={(e) => handlePhoneChange(e.target.value)}
+                            placeholder="10-digit Mobile *"
+                            className="flex-1 px-3 py-2.5 text-sm bg-transparent focus:outline-none font-mono-code"
+                          />
+                        </div>
                       </div>
                       <div className="grid sm:grid-cols-2 gap-3">
                         <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address *" className="rounded-xl border border-[#D4A037]/35 bg-white px-3.5 py-2.5 text-sm" />
                         <input required minLength={6} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (min 6 chars) *" className="rounded-xl border border-[#D4A037]/35 bg-white px-3.5 py-2.5 text-sm" />
                       </div>
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City *" className="rounded-xl border border-[#D4A037]/35 bg-white px-3.5 py-2.5 text-sm" />
-                        <select value={state} onChange={(e) => setState(e.target.value)} className="rounded-xl border border-[#D4A037]/35 bg-white px-3.5 py-2.5 text-sm">
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div>
+                          <input
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={pincode}
+                            onChange={(e) => handlePincodeChange(e.target.value)}
+                            placeholder="Pincode (6 digits)"
+                            className="w-full rounded-xl border border-[#D4A037]/35 bg-white px-3 py-2.5 text-sm font-mono-code"
+                          />
+                          {pinStatus === 'loading' && <span className="text-[10px] text-[#E85D04] font-semibold">Looking up...</span>}
+                          {pinStatus === 'found' && <span className="text-[10px] text-[#0D7A5F] font-semibold">City &amp; State filled ✓</span>}
+                          {pinStatus === 'not-found' && <span className="text-[10px] text-red-600 font-semibold">Pincode not found</span>}
+                        </div>
+                        <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City *" className="rounded-xl border border-[#D4A037]/35 bg-white px-3.5 py-2.5 text-sm self-start" />
+                        <select value={state} onChange={(e) => setState(e.target.value)} className="rounded-xl border border-[#D4A037]/35 bg-white px-3 py-2.5 text-sm self-start">
                           {INDIAN_STATES.map((st) => <option key={st} value={st}>{st}</option>)}
+                          {!INDIAN_STATES.includes(state) && <option value={state}>{state}</option>}
                         </select>
                       </div>
 
