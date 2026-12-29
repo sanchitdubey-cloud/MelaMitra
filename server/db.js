@@ -238,6 +238,75 @@ export function initDatabase() {
   for (const [k, v] of Object.entries(DEFAULT_SITE_SETTINGS)) insertSetting.run(k, v);
 
   seedIfEmpty();
+  ensureDemoAccounts();
+}
+
+/**
+ * Idempotently ensures demo accounts exist for ALL roles and Admin access levels,
+ * even when running against an already-initialized database.
+ */
+function ensureDemoAccounts() {
+  const hash = (pw) => bcrypt.hashSync(pw, 10);
+  const exists = db.prepare('SELECT id FROM users WHERE email = ? AND role = ?');
+  const insertUser = db.prepare(`
+    INSERT INTO users (full_name, email, password_hash, role, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, website, bio, make_in_india_pledge, active, admin_access_level)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `);
+  const insertPerm = db.prepare('INSERT OR IGNORE INTO admin_permissions (user_id, permission) VALUES (?, ?)');
+
+  const extraAccounts = [
+    // Sub-Admin Level 1: Content & Banner Admin
+    {
+      name: 'Neha Joshi', email: 'banners.admin@melamitra.in', pw: 'Banner@123', role: 'ADMIN',
+      phone: '+91 98100 00002', city: 'Pune', state: 'Maharashtra',
+      org: 'MelaMitra Creative Desk', biz: null, gst: null, focus: 'Banners & Brand UI',
+      bio: 'Content Sub-Admin managing hero banners, photo assets, and UI settings.',
+      level: 'CUSTOM_ADMIN',
+      perms: ['VIEW_OVERVIEW', 'MANAGE_BANNERS', 'MANAGE_UI_SETTINGS'],
+    },
+    // Sub-Admin Level 2: Operations & Support Admin
+    {
+      name: 'Karan Mehta', email: 'ops.admin@melamitra.in', pw: 'Ops@123', role: 'ADMIN',
+      phone: '+91 98100 00003', city: 'Ahmedabad', state: 'Gujarat',
+      org: 'MelaMitra Operations Desk', biz: null, gst: null, focus: 'Events, Users & Moderation',
+      bio: 'Operations Sub-Admin moderating events, users, stalls, passes, and audit logs.',
+      level: 'CUSTOM_ADMIN',
+      perms: ['VIEW_OVERVIEW', 'MANAGE_EVENTS', 'MANAGE_USERS', 'MANAGE_STALLS_PASSES', 'VIEW_AUDIT_LOGS'],
+    },
+    // Second Organizer
+    {
+      name: 'Priyanka Iyer', email: 'organizer2@melamitra.in', pw: 'Organizer@123', role: 'ORGANIZER',
+      phone: '+91 98401 22334', city: 'Chennai', state: 'Tamil Nadu',
+      org: 'Dakshina Craft Collective', biz: null, gst: '33AABCD5544E1Z9', focus: 'Spices & Wellness',
+      bio: 'Curating South Indian heritage, silk, and organic spice festivals.',
+      level: 'NONE', perms: [],
+    },
+    // Second Vendor
+    {
+      name: 'Arjun Patel', email: 'vendor2@melamitra.in', pw: 'Vendor@123', role: 'VENDOR',
+      phone: '+91 98250 66778', city: 'Bhuj', state: 'Gujarat',
+      org: null, biz: 'Kutch Bandhani Guild', gst: 'UDYAM-GJ-08-0091234', focus: 'Handloom & Textiles',
+      bio: 'Authentic hand-tied Kutchi Bandhani textiles by rural artisans.',
+      level: 'NONE', perms: [],
+    },
+    // Second Customer
+    {
+      name: 'Siddharth Rao', email: 'customer2@melamitra.in', pw: 'Customer@123', role: 'CUSTOMER',
+      phone: '+91 99001 44556', city: 'Bengaluru', state: 'Karnataka',
+      org: null, biz: null, gst: null, focus: 'Pottery & Decor',
+      bio: 'Collector of handmade Indian pottery, brass lamps, and regional crafts.',
+      level: 'NONE', perms: [],
+    },
+  ];
+
+  for (const a of extraAccounts) {
+    if (exists.get(a.email, a.role)) continue;
+    const info = insertUser.run(
+      a.name, a.email, hash(a.pw), a.role, a.phone, a.city, a.state,
+      a.org, a.biz, a.gst, a.focus, null, a.bio, 1, a.level
+    );
+    for (const p of a.perms) insertPerm.run(info.lastInsertRowid, p);
+  }
 }
 
 function seedIfEmpty() {
