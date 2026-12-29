@@ -162,6 +162,7 @@ function CardBack({ pass }: { pass: FestivalPass }) {
 export function PassIdCard({ pass }: PassIdCardProps) {
   const [flipped, setFlipped] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
   const tier = TIER_STYLES[pass.pass_type] || TIER_STYLES.GENERAL;
 
   const handleCopy = (e: React.MouseEvent) => {
@@ -169,6 +170,18 @@ export function PassIdCard({ pass }: PassIdCardProps) {
     navigator.clipboard?.writeText(pass.pass_code);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handlePrint = () => {
+    setIsPrinting(true);
+    const cleanup = () => {
+      setIsPrinting(false);
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => {
+      window.print();
+    }, 80);
   };
 
   return (
@@ -192,15 +205,17 @@ export function PassIdCard({ pass }: PassIdCardProps) {
         </div>
       </div>
 
-      {/* PRINT BOTH SIDES VIEW (Shown only when printing / saving PDF!) */}
-      <div className="hidden print:flex print-pass-area flex-row items-stretch justify-center gap-6 p-4 w-full">
-        <div className="w-[340px] h-[540px]">
-          <CardFront pass={pass} tier={tier} copied={false} onCopy={() => {}} />
+      {/* PRINT BOTH SIDES VIEW — ONLY mounted for the clicked card so it prints EXACTLY 1 landscape page! */}
+      {isPrinting && (
+        <div className="print-pass-area flex flex-row items-stretch justify-center gap-6 p-4 w-full">
+          <div className="w-[335px] h-[535px]">
+            <CardFront pass={pass} tier={tier} copied={false} onCopy={() => {}} />
+          </div>
+          <div className="w-[335px] h-[535px]">
+            <CardBack pass={pass} />
+          </div>
         </div>
-        <div className="w-[340px] h-[540px]">
-          <CardBack pass={pass} />
-        </div>
-      </div>
+      )}
 
       {/* Action Buttons */}
       <div className="mt-4 flex flex-wrap justify-center items-center gap-2.5 print:hidden">
@@ -222,7 +237,7 @@ export function PassIdCard({ pass }: PassIdCardProps) {
         </button>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={handlePrint}
           className="inline-flex items-center gap-1.5 rounded-full bg-[#171933] px-4 py-2 text-xs font-bold text-[#F4D06F] shadow-sm hover:bg-[#E85D04] hover:text-white transition"
         >
           <Printer className="h-3.5 w-3.5" />

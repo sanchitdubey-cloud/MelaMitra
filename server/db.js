@@ -36,17 +36,21 @@ export const DEFAULT_SITE_SETTINGS = {
 };
 
 function defaultLayout(totalStalls = 40) {
-  const cols = Math.max(4, Math.min(8, Math.ceil(Math.sqrt(totalStalls / 2))));
+  const f1 = Math.max(1, Math.ceil(totalStalls * 0.55));
+  const f2 = Math.max(1, totalStalls - f1);
   return JSON.stringify({
-    cols,
+    cols: Math.max(4, Math.min(8, Math.ceil(Math.sqrt(totalStalls / 2)))),
     entryGate: 'South Heritage Arch (Gate A)',
     stageLabel: 'Main Folk & Maker Stage',
-    zones: [
-      { id: 'Z-A', name: 'Zone A — Royal Crafts', color: '#E85D04', slots: Math.max(4, Math.ceil(totalStalls * 0.4)) },
-      { id: 'Z-B', name: 'Zone B — Handloom Lane', color: '#C9184A', slots: Math.max(4, Math.ceil(totalStalls * 0.35)) },
-      { id: 'Z-C', name: 'Zone C — Spice & Eco Court', color: '#0D7A5F', slots: Math.max(4, totalStalls - Math.ceil(totalStalls * 0.4) - Math.ceil(totalStalls * 0.35)) },
+    floors: [
+      { id: 'F-1', name: 'Ground Floor — Royal Crafts & Silk', color: '#E85D04', stalls: f1 },
+      { id: 'F-2', name: 'First Floor — Spices, Eco & Jewellery', color: '#0D7A5F', stalls: f2 },
     ],
-    notes: 'Updated by Organizer. Live floor zones & entry gate guidance for visitors and vendors.',
+    zones: [
+      { id: 'F-1', name: 'Ground Floor — Royal Crafts & Silk', color: '#E85D04', slots: f1 },
+      { id: 'F-2', name: 'First Floor — Spices, Eco & Jewellery', color: '#0D7A5F', slots: f2 },
+    ],
+    notes: 'Updated by Organizer. Live multi-floor layout & entry gate guidance for visitors and vendors.',
   });
 }
 
@@ -62,7 +66,7 @@ export function initDatabase() {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       full_name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
+      email TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('ADMIN','ORGANIZER','VENDOR','CUSTOMER')),
       phone TEXT NOT NULL DEFAULT '',
@@ -77,7 +81,8 @@ export function initDatabase() {
       make_in_india_pledge INTEGER NOT NULL DEFAULT 1,
       active INTEGER NOT NULL DEFAULT 1,
       admin_access_level TEXT NOT NULL DEFAULT 'SUPER_ADMIN',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(email, role)
     );
 
     CREATE TABLE IF NOT EXISTS admin_permissions (

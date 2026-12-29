@@ -7,11 +7,19 @@ export interface LayoutZone {
   slots: number;
 }
 
+export interface LayoutFloor {
+  id: string;
+  name: string;
+  color: string;
+  stalls: number;
+}
+
 export interface EventLayout {
   cols: number;
   entryGate: string;
   stageLabel: string;
-  zones: LayoutZone[];
+  floors: LayoutFloor[];
+  zones?: LayoutZone[];
   notes: string;
 }
 
@@ -93,6 +101,8 @@ export interface StallRegistration {
   vendor_phone?: string;
   vendor_city?: string;
   gst_or_udyam?: string;
+  total_stalls?: number;
+  layout?: EventLayout;
 }
 
 export interface FestivalPass {
@@ -118,6 +128,8 @@ export interface FestivalPass {
   end_date?: string;
   heritage_theme?: string;
   image_url?: string;
+  total_stalls?: number;
+  layout?: EventLayout;
   qrDataUrl?: string;
 }
 

@@ -1,7 +1,7 @@
-import { useEffect, useState, FormEvent } from 'react';
+import { useEffect, useState, FormEvent, ChangeEvent } from 'react';
 import { motion } from 'framer-motion';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Bell, CheckCircle2, Download, Edit3, Layout, Plus, ShieldCheck, Store, Ticket, XCircle } from 'lucide-react';
+import { Bell, CheckCircle2, Download, Edit3, ExternalLink, Image as ImageIcon, Layers, Layout, Plus, ShieldCheck, Store, Ticket, Trash2, XCircle } from 'lucide-react';
 import { apiFetch, downloadCsv } from '../api';
 import { PassIdCard } from './PassIdCard';
 import { FloorLayoutView } from './FloorLayoutView';
@@ -13,6 +13,30 @@ interface DashboardsProps {
   onSettingsUpdated?: (s: SiteSettings) => void;
 }
 
+const FLOOR_COLORS = ['#E85D04', '#0D7A5F', '#C9184A', '#3B82F6', '#D4A037', '#7C3AED'];
+
+function BannerHelperNote() {
+  return (
+    <div className="rounded-xl border border-[#D4A037]/40 bg-[#FFF8E7] p-3 text-[11px] text-[#171933]/85 space-y-1.5">
+      <div>
+        <strong>Recommended Banner Dimensions:</strong> <span className="font-mono-code font-bold text-[#E85D04]">1600 × 900 px</span> (16:9 widescreen · JPG/PNG/WebP · max 2 MB)
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-[#171933]/65">Free tools to resize / compress:</span>
+        <a href="https://squoosh.app" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-white border border-[#D4A037]/40 px-2.5 py-0.5 font-bold text-[#0D7A5F] hover:bg-[#0D7A5F] hover:text-white transition">
+          Squoosh <ExternalLink className="h-2.5 w-2.5" />
+        </a>
+        <a href="https://www.iloveimg.com/resize-image" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-white border border-[#D4A037]/40 px-2.5 py-0.5 font-bold text-[#E85D04] hover:bg-[#E85D04] hover:text-white transition">
+          iLoveIMG Resize <ExternalLink className="h-2.5 w-2.5" />
+        </a>
+        <a href="https://www.canva.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-white border border-[#D4A037]/40 px-2.5 py-0.5 font-bold text-[#7C3AED] hover:bg-[#7C3AED] hover:text-white transition">
+          Canva Free <ExternalLink className="h-2.5 w-2.5" />
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export function Dashboards({ user, onToast }: DashboardsProps) {
   const [events, setEvents] = useState<FestivalEvent[]>([]);
   const [stalls, setStalls] = useState<StallRegistration[]>([]);
@@ -20,12 +44,16 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showHostForm, setShowHostForm] = useState(false);
 
-  // Organizer Edit Event + Layout Editor state
+  // Track which Customer pass / Vendor stall layout preview is expanded
+  const [openPassLayoutId, setOpenPassLayoutId] = useState<number | null>(null);
+  const [openStallLayoutId, setOpenStallLayoutId] = useState<number | null>(null);
+
+  // Organizer Edit Event + Multi-Floor Layout Editor state
   const [editingEvent, setEditingEvent] = useState<FestivalEvent | null>(null);
-  const [editSlots, setEditSlots] = useState(40);
   const [editFee, setEditFee] = useState(4500);
   const [editPassPrice, setEditPassPrice] = useState(199);
   const [editStatus, setEditStatus] = useState<FestivalEvent['status']>('OPEN');
+  const [editImageUrl, setEditImageUrl] = useState('');
   const [editLayout, setEditLayout] = useState<EventLayout | null>(null);
 
   const [evForm, setEvForm] = useState({
@@ -62,42 +90,83 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
     loadData();
   }, [user.id, user.role]);
 
+  const handleFileToDataUrl = (e: ChangeEvent<HTMLInputElement>, onDone: (dataUrl: string) => void) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2.2 * 1024 * 1024) {
+      onToast('Image is larger than 2 MB. Please compress it with Squoosh or iLoveIMG first!', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') onDone(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const openEditor = (ev: FestivalEvent) => {
     setEditingEvent(ev);
-    setEditSlots(ev.total_stalls);
     setEditFee(ev.stall_fee);
     setEditPassPrice(ev.pass_price);
     setEditStatus(ev.status);
-    setEditLayout(
-      ev.layout || {
-        cols: 6,
-        entryGate: 'Gate A — Main Arch',
-        stageLabel: 'Main Folk Stage',
-        zones: [
-          { id: 'Z-A', name: 'Zone A — Crafts', color: '#E85D04', slots: 16 },
-          { id: 'Z-B', name: 'Zone B — Handloom', color: '#C9184A', slots: 14 },
-          { id: 'Z-C', name: 'Zone C — Eco & Spice', color: '#0D7A5F', slots: 10 },
-        ],
-        notes: '',
-      }
-    );
+    setEditImageUrl(ev.image_url);
+    const floors = ev.layout?.floors?.length
+      ? ev.layout.floors
+      : [{ id: 'F-1', name: 'Ground Floor — Main Courtyard', color: '#E85D04', stalls: Math.max(1, ev.total_stalls) }];
+    setEditLayout({
+      cols: ev.layout?.cols || 6,
+      entryGate: ev.layout?.entryGate || 'Gate A — Main Arch',
+      stageLabel: ev.layout?.stageLabel || 'Main Cultural Stage',
+      floors,
+      notes: ev.layout?.notes || '',
+    });
   };
+
+  const addFloor = () => {
+    if (!editLayout) return;
+    const nextIdx = editLayout.floors.length + 1;
+    setEditLayout({
+      ...editLayout,
+      floors: [
+        ...editLayout.floors,
+        {
+          id: `F-${Date.now()}`,
+          name: `Floor ${nextIdx} — Artisan Gallery`,
+          color: FLOOR_COLORS[(nextIdx - 1) % FLOOR_COLORS.length],
+          stalls: 10,
+        },
+      ],
+    });
+  };
+
+  const removeFloor = (idx: number) => {
+    if (!editLayout || editLayout.floors.length <= 1) return; // Enforce min 1 floor!
+    setEditLayout({
+      ...editLayout,
+      floors: editLayout.floors.filter((_, i) => i !== idx),
+    });
+  };
+
+  const totalEditStalls = editLayout
+    ? editLayout.floors.reduce((sum, f) => sum + Math.max(1, Number(f.stalls || 1)), 0)
+    : 1;
 
   const handleSaveEdit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!editingEvent) return;
+    if (!editingEvent || !editLayout) return;
     try {
       await apiFetch(`/api/v1/events/${editingEvent.id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          totalStalls: Number(editSlots),
+          totalStalls: totalEditStalls,
           stallFee: Number(editFee),
           passPrice: Number(editPassPrice),
           status: editStatus,
+          imageUrl: editImageUrl,
           layout: editLayout,
         }),
       });
-      onToast('Event slots & floor layout updated live for Customers & Vendors!', 'success');
+      onToast('Event banner, multi-floor layout & slots published live!', 'success');
       setEditingEvent(null);
       loadData();
     } catch (err: any) {
@@ -182,27 +251,34 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                 <option>Handloom & Textiles</option><option>Pottery & Decor</option><option>Spices & Wellness</option>
                 <option>Eco & Bamboo</option><option>Jewellery & Art</option><option>Multi-Craft Festival</option>
               </select>
-              <select value={evForm.imageUrl} onChange={(e) => setEvForm({ ...evForm, imageUrl: e.target.value })} className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm">
-                <option value="/images/event-textiles.jpg">Handloom & Silk Theme</option>
-                <option value="/images/event-pottery.jpg">Blue Pottery & Brass Theme</option>
-                <option value="/images/event-spices.jpg">Spice & Ayurveda Theme</option>
-                <option value="/images/event-bamboo.jpg">Bamboo & Eco Theme</option>
-                <option value="/images/event-jewellery.jpg">Royal Jewellery Theme</option>
-                <option value="/images/melamitra-hero.jpg">Grand Courtyard Theme</option>
-              </select>
               <input required value={evForm.venue} onChange={(e) => setEvForm({ ...evForm, venue: e.target.value })} placeholder="Venue Name *" className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
               <div className="grid grid-cols-2 gap-2">
                 <input required value={evForm.city} onChange={(e) => setEvForm({ ...evForm, city: e.target.value })} placeholder="City *" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
                 <input required value={evForm.state} onChange={(e) => setEvForm({ ...evForm, state: e.target.value })} placeholder="State *" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
               </div>
-              <input type="date" required value={evForm.startDate} onChange={(e) => setEvForm({ ...evForm, startDate: e.target.value })} className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
-              <input type="date" required value={evForm.endDate} onChange={(e) => setEvForm({ ...evForm, endDate: e.target.value })} className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
+              <div className="grid grid-cols-2 gap-2">
+                <input type="date" required value={evForm.startDate} onChange={(e) => setEvForm({ ...evForm, startDate: e.target.value })} className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
+                <input type="date" required value={evForm.endDate} onChange={(e) => setEvForm({ ...evForm, endDate: e.target.value })} className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
+              </div>
               <div className="grid grid-cols-3 gap-2 sm:col-span-2">
-                <input type="number" value={evForm.totalStalls} onChange={(e) => setEvForm({ ...evForm, totalStalls: e.target.value })} placeholder="Total Slots" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
+                <input type="number" min={1} value={evForm.totalStalls} onChange={(e) => setEvForm({ ...evForm, totalStalls: e.target.value })} placeholder="Total Slots" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
                 <input type="number" value={evForm.stallFee} onChange={(e) => setEvForm({ ...evForm, stallFee: e.target.value })} placeholder="Stall Fee (₹)" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
                 <input type="number" value={evForm.passPrice} onChange={(e) => setEvForm({ ...evForm, passPrice: e.target.value })} placeholder="Pass Price (₹)" className="rounded-xl border border-[#D4A037]/40 px-3 py-2.5 text-sm" />
               </div>
             </div>
+
+            {/* Event Banner Upload + Dimensions & Free Resize Tools */}
+            <div className="space-y-2.5">
+              <label className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/70 inline-flex items-center gap-1.5">
+                <ImageIcon className="h-4 w-4 text-[#E85D04]" /> Event Banner &amp; Cover Photo
+              </label>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <input value={evForm.imageUrl} onChange={(e) => setEvForm({ ...evForm, imageUrl: e.target.value })} placeholder="Paste image URL or upload below" className="rounded-xl border border-[#D4A037]/40 px-3.5 py-2 text-sm" />
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => handleFileToDataUrl(e, (url) => setEvForm({ ...evForm, imageUrl: url }))} className="rounded-xl border border-dashed border-[#D4A037] px-3 py-1.5 text-xs bg-[#FBF6EC]" />
+              </div>
+              <BannerHelperNote />
+            </div>
+
             <textarea value={evForm.description} onChange={(e) => setEvForm({ ...evForm, description: e.target.value })} rows={3} placeholder="Describe the festival highlights..." className="w-full rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
             <div className="flex gap-3">
               <button className="rounded-full bg-[#171933] px-6 py-2.5 text-sm font-bold text-[#F4D06F]">Publish Festival</button>
@@ -211,7 +287,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
           </motion.form>
         )}
 
-        {/* ORGANIZER ONLY: My Hosted Events + Edit Slots & Live Floor Layout */}
+        {/* ORGANIZER ONLY: My Hosted Events + Edit Multi-Floor Layout & Banner */}
         {user.role === 'ORGANIZER' && (
           <>
             <div className="grid gap-6 lg:grid-cols-3">
@@ -223,14 +299,14 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                       <div>
                         <div className="font-bold text-[#171933]">{ev.title}</div>
                         <div className="text-xs text-[#171933]/65">
-                          {ev.city}, {ev.state} · Slots: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong> · <span className="font-bold text-[#0D7A5F]">{ev.status}</span>
+                          {ev.city}, {ev.state} · Floors: <strong>{ev.layout?.floors?.length || 1}</strong> · Stalls: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong>
                         </div>
                       </div>
                       <button
                         onClick={() => openEditor(ev)}
                         className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-full bg-[#171933] px-4 py-2 text-xs font-bold text-[#F4D06F] hover:bg-[#E85D04] hover:text-white transition"
                       >
-                        <Edit3 className="h-3.5 w-3.5" /> Edit Slots &amp; Layout
+                        <Edit3 className="h-3.5 w-3.5" /> Edit Banner, Floors &amp; Stalls
                       </button>
                     </div>
                   ))}
@@ -254,7 +330,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
               </div>
             </div>
 
-            {/* Live Layout & Slot Editor */}
+            {/* Live Multi-Floor Layout & Banner Editor */}
             {editingEvent && editLayout && (
               <form onSubmit={handleSaveEdit} className="rounded-3xl border-2 border-[#0D7A5F] bg-white p-6 sm:p-8 shadow-xl space-y-5">
                 <div className="flex items-center justify-between">
@@ -264,10 +340,22 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                   <button type="button" onClick={() => setEditingEvent(null)} className="text-xs font-bold text-[#171933]/60 hover:text-red-600">Close</button>
                 </div>
 
+                {/* Banner Photo Editor */}
+                <div className="space-y-2">
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/70 inline-flex items-center gap-1.5">
+                    <ImageIcon className="h-4 w-4 text-[#E85D04]" /> Event Banner Image
+                  </label>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <input value={editImageUrl} onChange={(e) => setEditImageUrl(e.target.value)} placeholder="Image URL" className="rounded-xl border px-3 py-2 text-xs" />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => handleFileToDataUrl(e, setEditImageUrl)} className="rounded-xl border border-dashed border-[#D4A037] px-3 py-1.5 text-xs bg-[#FBF6EC]" />
+                  </div>
+                  <BannerHelperNote />
+                </div>
+
                 <div className="grid sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold uppercase text-[#171933]/60">Total Stall Slots</label>
-                    <input type="number" min={1} value={editSlots} onChange={(e) => setEditSlots(Number(e.target.value))} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
+                    <label className="text-[10px] font-bold uppercase text-[#171933]/60">Total Stalls (auto)</label>
+                    <div className="mt-1 rounded-xl border bg-[#F2E8D5] px-3 py-2 text-sm font-extrabold">{totalEditStalls}</div>
                   </div>
                   <div>
                     <label className="text-[10px] font-bold uppercase text-[#171933]/60">Stall Fee (₹)</label>
@@ -278,7 +366,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                     <input type="number" value={editPassPrice} onChange={(e) => setEditPassPrice(Number(e.target.value))} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold uppercase text-[#171933]/60">Event Status</label>
+                    <label className="text-[10px] font-bold uppercase text-[#171933]/60">Status</label>
                     <select value={editStatus} onChange={(e) => setEditStatus(e.target.value as FestivalEvent['status'])} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm">
                       <option>OPEN</option><option>UPCOMING</option><option>COMPLETED</option><option>CANCELLED</option>
                     </select>
@@ -290,40 +378,64 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                   <input value={editLayout.entryGate} onChange={(e) => setEditLayout({ ...editLayout, entryGate: e.target.value })} placeholder="Entry Gate Label" className="rounded-xl border px-3 py-2 text-sm" />
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#171933]/60">Floor Zones (reflected live on Customer &amp; Vendor portals)</div>
-                  {editLayout.zones.map((z, idx) => (
-                    <div key={z.id} className="grid grid-cols-12 gap-2 items-center">
+                {/* Multi-Floor Editor (min 1 floor, min 1 stall per floor!) */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/70 inline-flex items-center gap-1.5">
+                      <Layers className="h-4 w-4 text-[#0D7A5F]" /> Floors &amp; Stalls ({editLayout.floors.length} {editLayout.floors.length === 1 ? 'Floor' : 'Floors'})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={addFloor}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#E85D04] px-3.5 py-1.5 text-[11px] font-bold text-white hover:brightness-110"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Floor
+                    </button>
+                  </div>
+                  {editLayout.floors.map((f, idx) => (
+                    <div key={f.id} className="grid grid-cols-12 gap-2 items-center">
+                      <span className="col-span-1 text-center font-mono-code text-xs font-bold text-[#171933]/60">F{idx + 1}</span>
                       <input
-                        value={z.name}
+                        value={f.name}
                         onChange={(e) => {
-                          const zones = [...editLayout.zones];
-                          zones[idx] = { ...zones[idx], name: e.target.value };
-                          setEditLayout({ ...editLayout, zones });
+                          const floors = [...editLayout.floors];
+                          floors[idx] = { ...floors[idx], name: e.target.value };
+                          setEditLayout({ ...editLayout, floors });
                         }}
-                        className="col-span-7 rounded-lg border px-3 py-1.5 text-xs"
+                        placeholder="Floor name"
+                        className="col-span-6 rounded-lg border px-3 py-1.5 text-xs"
                       />
                       <input
                         type="number"
                         min={1}
-                        value={z.slots}
+                        value={f.stalls}
                         onChange={(e) => {
-                          const zones = [...editLayout.zones];
-                          zones[idx] = { ...zones[idx], slots: Number(e.target.value) };
-                          setEditLayout({ ...editLayout, zones });
+                          const floors = [...editLayout.floors];
+                          floors[idx] = { ...floors[idx], stalls: Math.max(1, Number(e.target.value || 1)) };
+                          setEditLayout({ ...editLayout, floors });
                         }}
-                        className="col-span-3 rounded-lg border px-3 py-1.5 text-xs"
+                        title="Stalls on this floor (min 1)"
+                        className="col-span-2 rounded-lg border px-2 py-1.5 text-xs"
                       />
                       <input
                         type="color"
-                        value={z.color}
+                        value={f.color}
                         onChange={(e) => {
-                          const zones = [...editLayout.zones];
-                          zones[idx] = { ...zones[idx], color: e.target.value };
-                          setEditLayout({ ...editLayout, zones });
+                          const floors = [...editLayout.floors];
+                          floors[idx] = { ...floors[idx], color: e.target.value };
+                          setEditLayout({ ...editLayout, floors });
                         }}
                         className="col-span-2 h-8 w-full rounded cursor-pointer"
                       />
+                      <button
+                        type="button"
+                        disabled={editLayout.floors.length <= 1}
+                        onClick={() => removeFloor(idx)}
+                        title={editLayout.floors.length <= 1 ? 'Minimum 1 floor required' : 'Remove floor'}
+                        className="col-span-1 flex items-center justify-center rounded-lg p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-25 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   ))}
                   <input
@@ -334,23 +446,23 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                   />
                 </div>
 
-                <FloorLayoutView layout={editLayout} totalStalls={editSlots} />
+                <FloorLayoutView layout={editLayout} totalStalls={totalEditStalls} />
 
                 <button className="rounded-full bg-[#0D7A5F] px-7 py-2.5 text-sm font-extrabold text-white shadow-lg">
-                  Save Slots &amp; Publish Live Layout
+                  Save Banner, Floors &amp; Publish Live
                 </button>
               </form>
             )}
           </>
         )}
 
-        {/* Stall Table: Organizer (manage/revoke own events) OR Vendor (view own stalls only) */}
+        {/* Stall Table: Organizer (manage/revoke own events) OR Vendor (own stalls + live layout!) */}
         {(user.role === 'ORGANIZER' || user.role === 'VENDOR') && (
-          <div className="rounded-3xl border border-[#D4A037]/25 bg-white p-6 shadow-md overflow-x-auto">
-            <div className="flex items-center gap-2 mb-4">
+          <div className="rounded-3xl border border-[#D4A037]/25 bg-white p-6 shadow-md overflow-x-auto space-y-4">
+            <div className="flex items-center gap-2">
               <Store className="h-5 w-5 text-[#E85D04]" />
               <h3 className="font-serif-editorial text-xl font-bold">
-                {user.role === 'VENDOR' ? 'My Booked Stalls' : 'Stall Permissions (Approve / Revoke / Reject)'}
+                {user.role === 'VENDOR' ? 'My Booked Stalls & Live Venue Layouts' : 'Stall Permissions (Approve / Revoke / Reject)'}
               </h3>
             </div>
             <table className="w-full text-left text-sm">
@@ -360,7 +472,7 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                   <th className="py-2.5 pr-4">Festival</th>
                   <th className="py-2.5 pr-4">Stall #</th>
                   <th className="py-2.5 pr-4">Status</th>
-                  {user.role === 'ORGANIZER' && <th className="py-2.5">Permissions</th>}
+                  <th className="py-2.5">{user.role === 'ORGANIZER' ? 'Permissions' : 'Venue Layout'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -377,22 +489,43 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                         : 'bg-sky-100 text-sky-800'
                       }`}>{s.status}</span>
                     </td>
-                    {user.role === 'ORGANIZER' && (
-                      <td className="py-3 flex flex-wrap gap-1.5">
-                        <button onClick={() => handleStallDecision(s.id, 'APPROVED')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white"><CheckCircle2 className="h-3 w-3" /> Approve</button>
-                        <button onClick={() => handleStallDecision(s.id, 'REVOKED')} className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[10px] font-bold text-white">Revoke</button>
-                        <button onClick={() => handleStallDecision(s.id, 'REJECTED')} className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-[10px] font-bold text-white"><XCircle className="h-3 w-3" /> Reject</button>
-                      </td>
-                    )}
+                    <td className="py-3">
+                      {user.role === 'ORGANIZER' ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button onClick={() => handleStallDecision(s.id, 'APPROVED')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white"><CheckCircle2 className="h-3 w-3" /> Approve</button>
+                          <button onClick={() => handleStallDecision(s.id, 'REVOKED')} className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[10px] font-bold text-white">Revoke</button>
+                          <button onClick={() => handleStallDecision(s.id, 'REJECTED')} className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-[10px] font-bold text-white"><XCircle className="h-3 w-3" /> Reject</button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setOpenStallLayoutId((cur) => (cur === s.id ? null : s.id))}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#171933] px-3 py-1 text-[11px] font-bold text-[#F4D06F]"
+                        >
+                          <Layers className="h-3 w-3" /> {openStallLayoutId === s.id ? 'Hide Layout' : 'View Layout'}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {stalls.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-xs text-[#171933]/55">No stall records yet.</td></tr>}
               </tbody>
             </table>
+
+            {/* Vendor Live Layout Preview after booking */}
+            {user.role === 'VENDOR' && openStallLayoutId && (() => {
+              const chosen = stalls.find((st) => st.id === openStallLayoutId);
+              if (!chosen) return null;
+              return (
+                <div className="pt-2">
+                  <div className="text-xs font-bold mb-2 text-[#171933]/75">Venue Floor Layout for <strong>{chosen.event_title}</strong>:</div>
+                  <FloorLayoutView layout={chosen.layout} totalStalls={chosen.total_stalls} />
+                </div>
+              );
+            })()}
           </div>
         )}
 
-        {/* CUSTOMER ONLY: My QR Passes */}
+        {/* CUSTOMER ONLY: My QR Passes + Live Venue Layout for each booked event */}
         {user.role === 'CUSTOMER' && (
           <div>
             <div className="flex items-center gap-2 mb-5">
@@ -404,15 +537,32 @@ export function Dashboards({ user, onToast }: DashboardsProps) {
                 You haven’t booked any festival passes yet. Browse Festivals to see coming vendors &amp; book your QR ID card!
               </div>
             ) : (
-              <div className="grid gap-10 md:grid-cols-2 justify-items-center">
-                {passes.map((p) => <PassIdCard key={p.id} pass={p} />)}
+              <div className="grid gap-10 md:grid-cols-2">
+                {passes.map((p) => (
+                  <div key={p.id} className="flex flex-col items-center space-y-3">
+                    <PassIdCard pass={p} />
+                    <button
+                      type="button"
+                      onClick={() => setOpenPassLayoutId((cur) => (cur === p.id ? null : p.id))}
+                      className="print:hidden inline-flex items-center gap-1.5 rounded-full bg-[#0D7A5F] px-5 py-2 text-xs font-bold text-white shadow hover:bg-emerald-700 transition"
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      {openPassLayoutId === p.id ? 'Hide Venue Floor Layout' : 'View Venue Floor Layout'}
+                    </button>
+                    {openPassLayoutId === p.id && (
+                      <div className="w-full print:hidden">
+                        <FloorLayoutView layout={p.layout} totalStalls={p.total_stalls} />
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
         {/* Notification Inbox */}
-        <div className="rounded-3xl border border-[#D4A037]/25 bg-white p-6 shadow-md">
+        <div className="rounded-3xl border border-[#D4A037]/25 bg-white p-6 shadow-md print:hidden">
           <div className="flex items-center gap-2 mb-4">
             <Bell className="h-5 w-5 text-[#E85D04]" />
             <h3 className="font-serif-editorial text-xl font-bold">My Notifications</h3>

@@ -162,7 +162,7 @@ export function RoleGateway({ onSelectRole, onSkip }: RoleGatewayProps) {
             className="inline-flex items-center gap-2 rounded-full border-2 border-[#F4D06F]/55 bg-white/5 px-7 py-3 text-sm font-bold text-[#F4D06F] backdrop-blur-md transition hover:bg-[#F4D06F] hover:text-[#0F1020] hover:scale-105"
           >
             <Compass className="h-4 w-4" />
-            Skip All Three &amp; Explore MelaMitra →
+            Skip and Explore Mela Mitra
           </button>
         </motion.div>
       </div>

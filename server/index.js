@@ -112,16 +112,28 @@ function generatePassCode() {
 function parseLayout(raw, totalStalls = 40) {
   try {
     const parsed = JSON.parse(raw || '{}');
-    if (parsed && Array.isArray(parsed.zones)) return parsed;
+    if (parsed && Array.isArray(parsed.floors) && parsed.floors.length > 0) return parsed;
+    if (parsed && Array.isArray(parsed.zones) && parsed.zones.length > 0) {
+      return {
+        ...parsed,
+        floors: parsed.zones.map((z, i) => ({
+          id: z.id || `F-${i + 1}`,
+          name: z.name || `Floor ${i + 1}`,
+          color: z.color || '#E85D04',
+          stalls: Math.max(1, Number(z.slots || z.stalls || 1)),
+        })),
+      };
+    }
   } catch { /* fallback */ }
+  const f1 = Math.max(1, Math.ceil(totalStalls * 0.55));
+  const f2 = Math.max(1, totalStalls - f1);
   return {
     cols: Math.max(4, Math.min(8, Math.ceil(Math.sqrt(totalStalls / 2)))),
     entryGate: 'Main Heritage Arch (Gate A)',
     stageLabel: 'Main Cultural Stage',
-    zones: [
-      { id: 'Z-A', name: 'Zone A — Royal Crafts', color: '#E85D04', slots: Math.max(4, Math.ceil(totalStalls * 0.4)) },
-      { id: 'Z-B', name: 'Zone B — Handloom Lane', color: '#C9184A', slots: Math.max(4, Math.ceil(totalStalls * 0.35)) },
-      { id: 'Z-C', name: 'Zone C — Eco & Spice Court', color: '#0D7A5F', slots: Math.max(4, totalStalls - Math.ceil(totalStalls * 0.4) - Math.ceil(totalStalls * 0.35)) },
+    floors: [
+      { id: 'F-1', name: 'Ground Floor — Royal Crafts', color: '#E85D04', stalls: f1 },
+      { id: 'F-2', name: 'First Floor — Handloom & Eco', color: '#0D7A5F', stalls: f2 },
     ],
     notes: '',
   };
@@ -182,8 +194,9 @@ app.post('/api/v1/auth/signup', async (req, res) => {
   }
 
   const cleanEmail = email.trim().toLowerCase();
-  if (db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail)) {
-    return res.status(409).json({ error: 'An account with this email already exists.' });
+  // Allow the SAME email to sign up separately as Organizer, Vendor, AND Customer!
+  if (db.prepare('SELECT id FROM users WHERE email = ? AND role = ?').get(cleanEmail, normalizedRole)) {
+    return res.status(409).json({ error: `A ${normalizedRole} account with this email already exists.` });
   }
 
   const info = db.prepare(`
@@ -213,9 +226,21 @@ app.post('/api/v1/auth/login', (req, res) => {
   const { email, password, expectedRole } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required.' });
 
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.trim().toLowerCase());
+  const cleanEmail = email.trim().toLowerCase();
+  const roleKey = expectedRole && ['ORGANIZER', 'VENDOR', 'CUSTOMER'].includes(String(expectedRole).toUpperCase())
+    ? String(expectedRole).toUpperCase()
+    : null;
+
+  const user = roleKey
+    ? db.prepare('SELECT * FROM users WHERE email = ? AND role = ?').get(cleanEmail, roleKey)
+    : db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
+
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
+    return res.status(401).json({
+      error: roleKey
+        ? `Invalid email or password for the ${roleKey} portal.`
+        : 'Invalid email or password.',
+    });
   }
   if (user.active === 0) {
     return res.status(403).json({ error: 'Your account has been disabled by an administrator.' });
@@ -226,13 +251,6 @@ app.post('/api/v1/auth/login', (req, res) => {
       error: 'Administrators must sign in through the dedicated Admin Console portal.',
     });
   }
-  if (expectedRole && ['ORGANIZER', 'VENDOR', 'CUSTOMER'].includes(String(expectedRole).toUpperCase())) {
-    if (user.role !== String(expectedRole).toUpperCase()) {
-      return res.status(403).json({
-        error: `This account is registered as ${user.role}. Please switch to the ${user.role} portal to sign in.`,
-      });
-    }
-  }
   res.json({ token: signToken(user), user: publicUser(user) });
 });
 
@@ -240,12 +258,9 @@ app.post('/api/v1/auth/login', (req, res) => {
 app.post('/api/v1/admin/login', (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Admin email and password are required.' });
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.trim().toLowerCase());
+  const user = db.prepare("SELECT * FROM users WHERE email = ? AND role = 'ADMIN'").get(email.trim().toLowerCase());
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     return res.status(401).json({ error: 'Invalid administrator credentials.' });
-  }
-  if (user.role !== 'ADMIN') {
-    return res.status(403).json({ error: 'Access denied. This portal is strictly for MelaMitra Administrators.' });
   }
   if (user.active === 0) {
     return res.status(403).json({ error: 'This administrator account is disabled.' });
@@ -434,23 +449,37 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
 
   const {
     title, tagline, venue, city, state, startDate, endDate,
-    totalStalls, stallFee, passPrice, status, description, layout,
+    totalStalls, stallFee, passPrice, status, description, layout, imageUrl,
   } = req.body || {};
 
-  const nextSlots = totalStalls !== undefined ? Math.max(1, Number(totalStalls)) : ev.total_stalls;
-  const nextLayoutJson = layout ? JSON.stringify(layout) : ev.layout_json;
+  const nextLayout = layout && Array.isArray(layout.floors) && layout.floors.length >= 1
+    ? {
+        ...layout,
+        floors: layout.floors.map((f, i) => ({
+          id: f.id || `F-${i + 1}`,
+          name: f.name || `Floor ${i + 1}`,
+          color: f.color || '#E85D04',
+          stalls: Math.max(1, Number(f.stalls || 1)),
+        })),
+      }
+    : null;
+  const computedSlots = nextLayout
+    ? nextLayout.floors.reduce((sum, f) => sum + f.stalls, 0)
+    : (totalStalls !== undefined ? Math.max(1, Number(totalStalls)) : ev.total_stalls);
+  const nextLayoutJson = nextLayout ? JSON.stringify(nextLayout) : ev.layout_json;
   const nextStatus = ['OPEN', 'UPCOMING', 'COMPLETED', 'CANCELLED'].includes(status) ? status : ev.status;
 
   db.prepare(`
     UPDATE events SET title=?, tagline=?, venue=?, city=?, state=?, start_date=?, end_date=?,
-      total_stalls=?, stall_fee=?, pass_price=?, status=?, description=?, layout_json=?
+      total_stalls=?, stall_fee=?, pass_price=?, status=?, description=?, layout_json=?, image_url=?
     WHERE id=?
   `).run(
     title?.trim() || ev.title, tagline?.trim() ?? ev.tagline, venue?.trim() || ev.venue,
     city?.trim() || ev.city, state?.trim() || ev.state, startDate || ev.start_date, endDate || ev.end_date,
-    nextSlots, stallFee !== undefined ? Number(stallFee) : ev.stall_fee,
+    computedSlots, stallFee !== undefined ? Number(stallFee) : ev.stall_fee,
     passPrice !== undefined ? Number(passPrice) : ev.pass_price, nextStatus,
-    description?.trim() ?? ev.description, nextLayoutJson, ev.id
+    description?.trim() ?? ev.description, nextLayoutJson,
+    imageUrl?.trim() || ev.image_url, ev.id
   );
 
   const updated = db.prepare('SELECT * FROM events WHERE id = ?').get(ev.id);
@@ -499,10 +528,10 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
 app.get('/api/v1/stalls/mine', requireAuth, requireRole('VENDOR', 'ORGANIZER'), (req, res) => {
   if (req.user.role === 'VENDOR') {
     const stalls = db.prepare(`
-      SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.image_url
+      SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.image_url, e.total_stalls, e.layout_json
       FROM stall_registrations s JOIN events e ON e.id = s.event_id
       WHERE s.vendor_id = ? ORDER BY s.created_at DESC
-    `).all(req.user.id);
+    `).all(req.user.id).map((s) => ({ ...s, layout: parseLayout(s.layout_json, s.total_stalls) }));
     return res.json({ stalls });
   }
   const stalls = db.prepare(`
@@ -591,14 +620,14 @@ app.post('/api/v1/passes', requireAuth, requireRole('CUSTOMER'), async (req, res
 
 app.get('/api/v1/passes/mine', requireAuth, requireRole('CUSTOMER'), async (req, res) => {
   const rows = db.prepare(`
-    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url
+    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url, e.total_stalls, e.layout_json
     FROM passes p JOIN events e ON e.id = p.event_id
     WHERE p.customer_id = ? ORDER BY p.created_at DESC
   `).all(req.user.id);
   const passes = await Promise.all(rows.map(async (p) => {
     const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${p.pass_code}`;
     const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 280, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
-    return { ...p, qrDataUrl };
+    return { ...p, layout: parseLayout(p.layout_json, p.total_stalls), qrDataUrl };
   }));
   res.json({ passes });
 });
