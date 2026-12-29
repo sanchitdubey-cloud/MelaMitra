@@ -63,6 +63,10 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
   const [openPassLayoutId, setOpenPassLayoutId] = useState<number | null>(null);
   const [openStallLayoutId, setOpenStallLayoutId] = useState<number | null>(null);
 
+  // Reject confirmation modal state (requires reason sent to vendor)
+  const [rejectTarget, setRejectTarget] = useState<StallRegistration | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
   // Organizer Edit Event + Multi-Floor Layout Editor state
   const [editingEvent, setEditingEvent] = useState<FestivalEvent | null>(null);
   const [editPincode, setEditPincode] = useState('');
@@ -221,14 +225,26 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
     }
   };
 
-  const handleStallDecision = async (id: number, status: 'APPROVED' | 'REJECTED' | 'REVOKED') => {
+  const handleStallDecision = async (id: number, status: 'APPROVED' | 'REJECTED' | 'REVOKED', reason?: string) => {
     try {
-      await apiFetch(`/api/v1/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await apiFetch(`/api/v1/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
       onToast(`Stall permission ${status.toLowerCase()} & vendor notified!`, 'success');
       loadData();
     } catch (err: any) {
       onToast(err.message, 'error');
     }
+  };
+
+  const confirmRejectStall = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    if (!rejectReason.trim()) {
+      onToast('Please enter a reason for rejecting this stall.', 'error');
+      return;
+    }
+    await handleStallDecision(rejectTarget.id, 'REJECTED', rejectReason.trim());
+    setRejectTarget(null);
+    setRejectReason('');
   };
 
   const handleDuplicateEvent = async (id: number) => {
@@ -599,11 +615,40 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                     </td>
                     <td className="py-3">
                       {user.role === 'ORGANIZER' ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          <button onClick={() => handleStallDecision(s.id, 'APPROVED')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white"><CheckCircle2 className="h-3 w-3" /> Approve</button>
-                          <button onClick={() => handleStallDecision(s.id, 'REVOKED')} className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[10px] font-bold text-white">Revoke</button>
-                          <button onClick={() => handleStallDecision(s.id, 'REJECTED')} className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-[10px] font-bold text-white"><XCircle className="h-3 w-3" /> Reject</button>
-                        </div>
+                        s.status === 'REJECTED' ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700">
+                              <XCircle className="h-3.5 w-3.5" /> Permanently Rejected
+                            </span>
+                            {s.rejection_reason && (
+                              <div className="text-[10px] text-[#171933]/65 max-w-[200px] break-words">
+                                Reason: {s.rejection_reason}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {s.status !== 'APPROVED' && (
+                              <button onClick={() => handleStallDecision(s.id, 'APPROVED')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-emerald-700">
+                                <CheckCircle2 className="h-3 w-3" /> Approve
+                              </button>
+                            )}
+                            {s.status === 'APPROVED' && (
+                              <button onClick={() => handleStallDecision(s.id, 'REVOKED')} className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-amber-700">
+                                Revoke
+                              </button>
+                            )}
+                            <button
+                              onClick={() => {
+                                setRejectTarget(s);
+                                setRejectReason('');
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-red-700"
+                            >
+                              <XCircle className="h-3 w-3" /> Reject
+                            </button>
+                          </div>
+                        )
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
                           <button
@@ -723,6 +768,55 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
             {notifications.length === 0 && <p className="text-xs text-[#171933]/55">No notifications yet.</p>}
           </div>
         </div>
+        {/* Reject Stall Confirmation Modal (requires reason sent to vendor) */}
+        {rejectTarget && (
+          <div
+            onClick={() => setRejectTarget(null)}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0F1020]/75 p-4 backdrop-blur-sm"
+          >
+            <form
+              onSubmit={confirmRejectStall}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-[#D4A037]/40 bg-[#FBF6EC] p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-2 text-red-700">
+                <XCircle className="h-5 w-5" />
+                <h3 className="font-serif-editorial text-xl font-bold">Confirm Stall Rejection</h3>
+              </div>
+              <p className="text-xs text-[#171933]/80">
+                Are you sure you want to permanently reject <strong>{rejectTarget.stall_name}</strong> for <strong>{rejectTarget.event_title}</strong>? Once rejected, this stall cannot be approved again.
+              </p>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#171933]/65 mb-1">
+                  Reason for Rejection (sent to vendor) *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder="e.g. Duplicate category, incomplete GST/Udyam details, or no matching space..."
+                  className="w-full rounded-xl border border-[#D4A037]/40 bg-white px-3.5 py-2.5 text-sm focus:border-red-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRejectTarget(null)}
+                  className="rounded-full border border-[#171933]/20 px-5 py-2 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-full bg-red-600 px-5 py-2 text-xs font-extrabold text-white hover:bg-red-700"
+                >
+                  Confirm Reject &amp; Notify Vendor
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     </section>
   );

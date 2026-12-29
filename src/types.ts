@@ -87,6 +87,7 @@ export interface StallRegistration {
   needs_power: number;
   stall_number?: string | null;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVOKED';
+  rejection_reason?: string;
   fee_paid: number;
   created_at: string;
   event_title?: string;

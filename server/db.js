@@ -306,6 +306,7 @@ export function initDatabase() {
   safeAddColumn('events', 'layout_json', "TEXT NOT NULL DEFAULT '{}'");
   safeAddColumn('passes', 'status', "TEXT NOT NULL DEFAULT 'ACTIVE'");
   safeAddColumn('stall_registrations', 'preferred_floor', "TEXT NOT NULL DEFAULT ''");
+  safeAddColumn('stall_registrations', 'rejection_reason', "TEXT NOT NULL DEFAULT ''");
   safeAddColumn('password_resets', 'role', "TEXT NOT NULL DEFAULT ''");
 
   // Performance indexes for foreign keys and hot filters

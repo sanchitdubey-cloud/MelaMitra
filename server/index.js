@@ -615,8 +615,8 @@ app.get('/api/v1/stalls/mine', requireAuth, requireRole('VENDOR', 'ORGANIZER'), 
 
 // Organizer approves / rejects / REVOKES stalls ONLY on their own hosted events
 app.patch('/api/v1/stalls/:id', requireAuth, requireRole('ORGANIZER'), async (req, res) => {
-  const { status, stallNumber } = req.body || {};
-  if (!['APPROVED', 'REJECTED', 'REVOKED', 'PENDING'].includes(status)) {
+  const { status, stallNumber, reason } = req.body || {};
+  if (!['APPROVED', 'REJECTED', 'REVOKED'].includes(status)) {
     return res.status(400).json({ error: 'Invalid stall status.' });
   }
   const row = db.prepare(`
@@ -628,16 +628,27 @@ app.patch('/api/v1/stalls/:id', requireAuth, requireRole('ORGANIZER'), async (re
   if (row.organizer_id !== req.user.id) {
     return res.status(403).json({ error: 'You can only manage stall permissions for your own hosted events.' });
   }
+  if (row.status === 'REJECTED') {
+    return res.status(400).json({ error: 'This stall application has already been permanently rejected.' });
+  }
+  if (status === 'REJECTED' && !String(reason || '').trim()) {
+    return res.status(400).json({ error: 'Please provide a reason for rejecting this stall.' });
+  }
 
   const assignedNo = status === 'APPROVED' ? (stallNumber?.trim() || row.stall_number || `H-${row.id + 10}`) : null;
-  db.prepare('UPDATE stall_registrations SET status = ?, stall_number = ? WHERE id = ?').run(status, assignedNo, row.id);
+  const cleanReason = status === 'REJECTED' ? String(reason).trim() : '';
+  db.prepare('UPDATE stall_registrations SET status = ?, stall_number = ?, rejection_reason = ? WHERE id = ?').run(
+    status, assignedNo, cleanReason, row.id
+  );
 
   await sendNotification({
     to: row.vendor_email, name: row.vendor_name,
     subject: `Stall ${status}: ${row.stall_name} — ${row.event_title}`,
     body: status === 'APPROVED'
       ? `Congratulations! Your stall "${row.stall_name}" is APPROVED for ${row.event_title}. Assigned Stall #: ${assignedNo}.`
-      : `Permission update for "${row.stall_name}" at ${row.event_title}: status is now ${status}.`,
+      : status === 'REJECTED'
+      ? `Your stall application "${row.stall_name}" for ${row.event_title} has been REJECTED.\nReason: ${cleanReason}`
+      : `Permission for "${row.stall_name}" at ${row.event_title} has been REVOKED by the organizer.`,
   });
 
   res.json({ stall: db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(row.id) });
