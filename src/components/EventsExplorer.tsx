@@ -377,6 +377,30 @@ export function EventsExplorer({
                       stalls={approvedStalls}
                       totalStalls={activeEvent.total_stalls}
                     />
+
+                    {/* Primary Booking CTAs directly on FIRST tab! */}
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      {(!user || user.role === 'CUSTOMER') && (
+                        <button
+                          type="button"
+                          onClick={() => (user ? setModalTab('pass') : onRequireAuth('login'))}
+                          className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0D7A5F] to-[#10B981] py-3.5 px-5 text-sm font-extrabold text-white shadow-lg hover:brightness-105 transition"
+                        >
+                          <Ticket className="h-4 w-4" />
+                          Book QR Pass Now (₹{activeEvent.pass_price})
+                        </button>
+                      )}
+                      {user?.role === 'VENDOR' && (
+                        <button
+                          type="button"
+                          onClick={() => setModalTab('stall')}
+                          className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#E85D04] to-[#C9184A] py-3.5 px-5 text-sm font-extrabold text-white shadow-lg hover:brightness-105 transition"
+                        >
+                          <Store className="h-4 w-4" />
+                          Book My Stall Now (₹{activeEvent.stall_fee.toLocaleString('en-IN')})
+                        </button>
+                      )}
+                    </div>
                     {approvedStalls.length > 0 && (
                       <div>
                         <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/65 mb-2.5">

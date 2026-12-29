@@ -16,7 +16,6 @@ const NAV_ITEMS: { id: PageView; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'events', label: 'Festivals' },
   { id: 'verify', label: 'Verify QR' },
-  { id: 'api-docs', label: 'API' },
 ];
 
 export function Navbar({
@@ -46,7 +45,7 @@ export function Navbar({
 
           {/* Center Nav Links */}
           <nav className="hidden md:flex items-center gap-1 rounded-full bg-white/5 p-1 border border-white/10">
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter((item) => item.id !== 'verify' || user?.role === 'ORGANIZER' || user?.role === 'ADMIN').map((item) => {
               const active = view === item.id;
               return (
                 <button
@@ -136,7 +135,7 @@ export function Navbar({
 
         {/* Mobile sub-nav */}
         <div className="flex md:hidden items-center justify-around border-t border-white/10 px-2 py-1.5">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter((item) => item.id !== 'verify' || user?.role === 'ORGANIZER' || user?.role === 'ADMIN').map((item) => (
             <button
               key={item.id}
               onClick={() => setView(item.id)}

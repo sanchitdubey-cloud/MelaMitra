@@ -25,6 +25,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [authRole, setAuthRole] = useState<PortalRole | null>(null);
+  const [authAllowedRoles, setAuthAllowedRoles] = useState<PortalRole[]>(['ORGANIZER', 'VENDOR', 'CUSTOMER']);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [stats, setStats] = useState({ totalEvents: 6, totalStalls: 4, totalPasses: 2, totalStates: 6 });
   const [featuredEvents, setFeaturedEvents] = useState<FestivalEvent[]>([]);
@@ -80,9 +81,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openAuth = (mode: 'login' | 'signup' = 'login', role: PortalRole | null = null) => {
+  const openAuth = (
+    mode: 'login' | 'signup' = 'login',
+    role: PortalRole | null = null,
+    allowed: PortalRole[] = ['ORGANIZER', 'VENDOR', 'CUSTOMER']
+  ) => {
     setAuthMode(mode);
     setAuthRole(role);
+    setAuthAllowedRoles(allowed);
     setAuthOpen(true);
   };
 
@@ -157,7 +163,7 @@ export default function App() {
                       stats={stats}
                       featuredEvents={featuredEvents}
                       onExplore={() => navigate('events')}
-                      onOpenAuth={(m) => openAuth(m, null)}
+                      onOpenAuth={(m) => openAuth(m, null, m === 'signup' ? ['ORGANIZER', 'VENDOR'] : ['ORGANIZER', 'VENDOR', 'CUSTOMER'])}
                       onSelectEvent={(ev) => { setSelectedEvent(ev); navigate('events'); }}
                       setView={navigate}
                     />
@@ -174,7 +180,17 @@ export default function App() {
                   {view === 'dashboard' && user && user.role !== 'ADMIN' && (
                     <Dashboards user={user} onToast={showToast} onSettingsUpdated={setSettings} />
                   )}
-                  {view === 'verify' && <VerifyPassView user={user} onToast={showToast} />}
+                  {view === 'verify' && (user?.role === 'ORGANIZER' || user?.role === 'ADMIN') && (
+                    <VerifyPassView user={user} onToast={showToast} />
+                  )}
+                  {view === 'verify' && user?.role !== 'ORGANIZER' && user?.role !== 'ADMIN' && (
+                    <div className="min-h-[60vh] flex items-center justify-center p-10 text-center">
+                      <div className="rounded-3xl border border-[#D4A037]/40 bg-white p-10 shadow-lg max-w-md">
+                        <h2 className="font-display text-2xl text-[#171933]">Organizer Only</h2>
+                        <p className="mt-2 text-sm text-[#171933]/70">QR Pass verification is exclusively available to Event Organizers at festival entry gates.</p>
+                      </div>
+                    </div>
+                  )}
                   {view === 'api-docs' && <ApiDocsView />}
                 </motion.div>
               </AnimatePresence>
@@ -189,6 +205,7 @@ export default function App() {
         open={authOpen}
         initialMode={authMode}
         initialRole={authRole}
+        allowedRoles={authAllowedRoles}
         onClose={() => setAuthOpen(false)}
         onSuccess={(u) => {
           setUser(u);

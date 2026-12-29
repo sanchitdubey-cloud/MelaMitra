@@ -9,6 +9,7 @@ interface AuthModalProps {
   open: boolean;
   initialMode: 'login' | 'signup';
   initialRole?: PortalRole | null;
+  allowedRoles?: PortalRole[];
   onClose: () => void;
   onSuccess: (user: User) => void;
 }
@@ -46,7 +47,7 @@ const ROLE_META: Record<PortalRole, { label: string; sub: string; icon: typeof B
   },
 };
 
-export function AuthModal({ open, initialMode, initialRole = null, onClose, onSuccess }: AuthModalProps) {
+export function AuthModal({ open, initialMode, initialRole = null, allowedRoles = ['ORGANIZER', 'VENDOR', 'CUSTOMER'], onClose, onSuccess }: AuthModalProps) {
   const [step, setStep] = useState<'pick-role' | 'form'>(initialRole ? 'form' : 'pick-role');
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(initialMode);
   const [role, setRole] = useState<PortalRole>(initialRole || 'CUSTOMER');
@@ -244,7 +245,7 @@ export function AuthModal({ open, initialMode, initialRole = null, onClose, onSu
                     Before you {mode === 'login' ? 'sign in' : 'create an account'}, please choose your MelaMitra portal:
                   </p>
                   <div className="grid gap-3">
-                    {(['ORGANIZER', 'VENDOR', 'CUSTOMER'] as PortalRole[]).map((id) => {
+                    {allowedRoles.map((id) => {
                       const m = ROLE_META[id];
                       return (
                         <button

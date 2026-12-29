@@ -108,16 +108,6 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
               </button>
             </li>
             <li>
-              <button onClick={() => setView('verify')} className="hover:text-[#F4D06F] transition">
-                Verify QR Pass
-              </button>
-            </li>
-            <li>
-              <button onClick={() => setView('api-docs')} className="hover:text-[#F4D06F] transition">
-                Public REST API
-              </button>
-            </li>
-            <li>
               <button onClick={() => setView('admin')} className="hover:text-[#F4D06F] transition text-[#F4D06F]/70">
                 Admin Console
               </button>
