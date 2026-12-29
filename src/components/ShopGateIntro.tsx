@@ -155,11 +155,13 @@ export function ShopGateIntro({ open, onComplete }: ShopGateIntroProps) {
                 <circle cx="60" cy="60" r="6" fill="#FFE699" />
               </svg>
             </div>
-            <div className="mt-5 text-center">
-              <p className="font-display text-2xl sm:text-3xl tracking-widest text-brass-gradient drop-shadow">
-                UtsavHaat
-              </p>
-              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.35em] text-[#F4D06F]/85">
+            <div className="mt-5 flex flex-col items-center">
+              <img
+                src="/images/melamitra-logo-light.svg"
+                alt="MelaMitra"
+                className="h-12 sm:h-14 w-auto drop-shadow-[0_6px_22px_rgba(244,208,111,0.4)]"
+              />
+              <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.35em] text-[#F4D06F]/85">
                 Opening the Gate to Make in India
               </p>
             </div>

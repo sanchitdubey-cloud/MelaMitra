@@ -8,7 +8,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
 import { db, initDatabase } from './db.js';
-import { sendNotification } from './notify.js';
+import { sendNotification, isBrevoConfigured } from './notify.js';
 
 initDatabase();
 
@@ -67,7 +67,7 @@ function generatePassCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let suffix = '';
   for (let i = 0; i < 6; i++) suffix += chars[crypto.randomInt(chars.length)];
-  return `UH-PASS-2026-${suffix}`;
+  return `MM-PASS-2026-${suffix}`;
 }
 
 function toCsv(rows) {
@@ -82,7 +82,12 @@ function toCsv(rows) {
 
 // ---------- Public Health & Settings ----------
 app.get('/api/v1/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'UtsavHaat API', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    service: 'MelaMitra API',
+    emailTransport: isBrevoConfigured() ? 'BREVO_HTTPS' : 'IN_APP_LOG_ONLY',
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.get('/api/v1/settings', (_req, res) => {
@@ -136,19 +141,26 @@ app.post('/api/v1/auth/signup', async (req, res) => {
   await sendNotification({
     to: user.email,
     name: user.full_name,
-    subject: `Welcome to UtsavHaat — ${normalizedRole} Account Ready`,
-    body: `Namaste ${user.full_name}!\nYour ${normalizedRole} account is now active on UtsavHaat. Together let's champion Make in India artisans and small businesses.`,
+    subject: `Welcome to MelaMitra — ${normalizedRole} Account Ready`,
+    body: `Namaste ${user.full_name}!\nYour ${normalizedRole} account is now active on MelaMitra. Together let's champion Make in India artisans and small businesses.`,
   });
 
   res.status(201).json({ token, user: publicUser(user) });
 });
 
 app.post('/api/v1/auth/login', (req, res) => {
-  const { email, password } = req.body || {};
+  const { email, password, expectedRole } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required.' });
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email.trim().toLowerCase());
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  if (expectedRole && ['ORGANIZER', 'VENDOR', 'CUSTOMER'].includes(String(expectedRole).toUpperCase())) {
+    if (user.role !== String(expectedRole).toUpperCase() && user.role !== 'ADMIN') {
+      return res.status(403).json({
+        error: `This account is registered as ${user.role}. Please switch to the ${user.role} portal to sign in.`,
+      });
+    }
   }
   const token = signToken(user);
   res.json({ token, user: publicUser(user) });
@@ -179,7 +191,7 @@ app.post('/api/v1/auth/forgot-password', async (req, res) => {
   const mailResult = await sendNotification({
     to: user.email,
     name: user.full_name,
-    subject: 'UtsavHaat — Password Reset OTP & Link',
+    subject: 'MelaMitra — Password Reset OTP & Link',
     body: `Namaste ${user.full_name},\nYour 6-digit password reset OTP is: ${otp}\nThis code expires in 30 minutes.\nReset link token: ${token}`,
   });
 
@@ -486,7 +498,7 @@ app.post('/api/v1/passes', requireAuth, async (req, res) => {
   await sendNotification({
     to: req.user.email,
     name: holderName || req.user.full_name,
-    subject: `UtsavHaat Digital ID Pass Confirmed (${passCode})`,
+    subject: `MelaMitra Digital ID Pass Confirmed (${passCode})`,
     body: `Namaste ${holderName || req.user.full_name}! Your ${tier.label} for ${event.title} is confirmed. Pass ID: ${passCode}. Entry Gate: ${tier.gate}.`,
   });
   await sendNotification({
@@ -635,7 +647,7 @@ app.get('/api/v1/export/:type', requireAuth, requireRole('ORGANIZER', 'ADMIN'), 
   }
   const csv = toCsv(rows);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="utsavhaat-${type}.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="melamitra-${type}.csv"`);
   res.send(csv);
 });
 
@@ -649,5 +661,5 @@ if (fs.existsSync(distDir)) {
 }
 
 app.listen(PORT, () => {
-  console.log(`🪔 UtsavHaat API server running at http://localhost:${PORT}`);
+  console.log(`🪔 MelaMitra API server running at http://localhost:${PORT} (Email: ${isBrevoConfigured() ? 'Brevo HTTPS API' : 'In-App Log'})`);
 });

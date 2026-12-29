@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 
-const dbPath = path.resolve(process.cwd(), process.env.DB_PATH || './data/utsavhaat.db');
+const dbPath = path.resolve(process.cwd(), process.env.DB_PATH || './data/melamitra.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 export const db = new DatabaseSync(dbPath);
@@ -136,14 +136,14 @@ function seedIfEmpty() {
   `);
 
   const adminId = insertUser.run(
-    'Aarav Sharma', 'admin@utsavhaat.in', hash('Admin@123'), 'ADMIN',
-    '+91 98100 00001', 'New Delhi', 'Delhi', 'UtsavHaat National Desk', null,
-    'UDYAM-DL-01-0001122', 'Platform Administration', 'https://utsavhaat.in',
+    'Aarav Sharma', 'admin@melamitra.in', hash('Admin@123'), 'ADMIN',
+    '+91 98100 00001', 'New Delhi', 'Delhi', 'MelaMitra National Desk', null,
+    'UDYAM-DL-01-0001122', 'Platform Administration', 'https://melamitra.in',
     'Curating India’s most vibrant Make in India brand festivals.', 1
   ).lastInsertRowid;
 
   const org1Id = insertUser.run(
-    'Meera Deshmukh', 'organizer@utsavhaat.in', hash('Organizer@123'), 'ORGANIZER',
+    'Meera Deshmukh', 'organizer@melamitra.in', hash('Organizer@123'), 'ORGANIZER',
     '+91 98201 44556', 'Jaipur', 'Rajasthan', 'KalaSetu Heritage Festivals', null,
     '08AABCK4421E1Z5', 'Handicrafts & Heritage Expos', 'https://kalasetu.in',
     'Connecting 1,200+ regional Indian artisans with modern urban shoppers.', 1
@@ -157,7 +157,7 @@ function seedIfEmpty() {
   ).lastInsertRowid;
 
   const vendor1Id = insertUser.run(
-    'Ananya Verma', 'vendor@utsavhaat.in', hash('Vendor@123'), 'VENDOR',
+    'Ananya Verma', 'vendor@melamitra.in', hash('Vendor@123'), 'VENDOR',
     '+91 99350 77881', 'Varanasi', 'Uttar Pradesh', null, 'Kashi Looms & Zari House',
     'UDYAM-UP-75-0084210', 'Handloom & Textiles', 'https://kashilooms.in',
     'Third-generation Banarasi weavers bringing pure mulberry silk direct from looms.', 1
@@ -171,7 +171,7 @@ function seedIfEmpty() {
   ).lastInsertRowid;
 
   const custId = insertUser.run(
-    'Priya Kulkarni', 'customer@utsavhaat.in', hash('Customer@123'), 'CUSTOMER',
+    'Priya Kulkarni', 'customer@melamitra.in', hash('Customer@123'), 'CUSTOMER',
     '+91 98670 33112', 'Mumbai', 'Maharashtra', null, null, null,
     'Artisan Shopping & Cultural Events', null, 'Passionate supporter of homegrown Indian brands.', 1
   ).lastInsertRowid;
@@ -244,7 +244,7 @@ function seedIfEmpty() {
     'Our signature pan-India brand festival bringing together 100+ small businesses across textiles, ceramics, gourmet food, decor, and artisan fashion with live founder talks and buyer matchmaking.',
     'Mumbai', 'Maharashtra', 'BKC Heritage Amphitheatre',
     '2027-03-06', '2027-03-08', 100, 7500, 299,
-    '/images/hero-courtyard.jpg', 'National Swadeshi Summit', 'OPEN', 1, org1Id
+    '/images/melamitra-hero.jpg', 'National Swadeshi Summit', 'OPEN', 1, org1Id
   ).lastInsertRowid;
 
   const insertStall = db.prepare(`
@@ -262,12 +262,12 @@ function seedIfEmpty() {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertPass.run('UH-PASS-2026-K8R4M2', ev1, custId, 'Priya Kulkarni', 'customer@utsavhaat.in', '+91 98670 33112', 'VIP_ARTISAN', 'Gate A — Royal Mehrab Arch', 899, 0);
-  insertPass.run('UH-PASS-2026-J3N7P5', ev2, custId, 'Priya Kulkarni', 'customer@utsavhaat.in', '+91 98670 33112', 'GENERAL', 'Gate B — Swadeshi Weaver Lane', 249, 1);
+  insertPass.run('MM-PASS-2026-K8R4M2', ev1, custId, 'Priya Kulkarni', 'customer@melamitra.in', '+91 98670 33112', 'VIP_ARTISAN', 'Gate A — Royal Mehrab Arch', 899, 0);
+  insertPass.run('MM-PASS-2026-J3N7P5', ev2, custId, 'Priya Kulkarni', 'customer@melamitra.in', '+91 98670 33112', 'GENERAL', 'Gate B — Swadeshi Weaver Lane', 249, 1);
 
   const insertSetting = db.prepare(`INSERT OR REPLACE INTO site_settings (key, value) VALUES (?, ?)`);
   const defaults = {
-    brand_name: 'UtsavHaat',
+    brand_name: 'MelaMitra',
     hero_badge: 'MAKE IN INDIA · SWADESHI BRAND FESTIVAL',
     hero_title: 'Open the Gate to India’s Finest Makers',
     hero_subtitle: 'Where small businesses, master artisans, event organizers, and curious shoppers unite inside living heritage courtyards.',
@@ -275,7 +275,7 @@ function seedIfEmpty() {
     social_instagram: 'https://instagram.com',
     social_whatsapp: 'https://wa.me/919810000001',
     social_x: 'https://x.com',
-    support_email: 'namaste@utsavhaat.in',
+    support_email: 'namaste@melamitra.in',
   };
   for (const [k, v] of Object.entries(defaults)) insertSetting.run(k, v);
 
@@ -283,8 +283,8 @@ function seedIfEmpty() {
     INSERT INTO notifications (recipient_email, recipient_name, channel, subject, body, status)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(
-    'customer@utsavhaat.in', 'Priya Kulkarni', 'EMAIL_LOG',
-    'Your UtsavHaat Digital ID Pass is Ready (UH-PASS-2026-K8R4M2)',
+    'customer@melamitra.in', 'Priya Kulkarni', 'EMAIL_LOG',
+    'Your MelaMitra Digital ID Pass is Ready (MM-PASS-2026-K8R4M2)',
     'Namaste Priya! Your VIP Artisan Lounge Pass for Royal Rajputana Pottery & Brass Mela is confirmed. Show your QR ID card at Gate A — Royal Mehrab Arch.',
     'DELIVERED'
   );

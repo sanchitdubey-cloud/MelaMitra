@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
 import { ShopGateIntro } from './components/ShopGateIntro';
+import { RoleGateway, type PortalRole } from './components/RoleGateway';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { EventsExplorer } from './components/EventsExplorer';
@@ -15,10 +16,12 @@ import type { FestivalEvent, PageView, SiteSettings, User } from './types';
 
 export default function App() {
   const [gateOpen, setGateOpen] = useState(true);
+  const [showGateway, setShowGateway] = useState(true);
   const [view, setView] = useState<PageView>('home');
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [authRole, setAuthRole] = useState<PortalRole | null>(null);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [stats, setStats] = useState({ totalEvents: 6, totalStalls: 4, totalPasses: 2, totalStates: 6 });
   const [featuredEvents, setFeaturedEvents] = useState<FestivalEvent[]>([]);
@@ -36,26 +39,42 @@ export default function App() {
     apiFetch('/api/v1/events?limit=6').then((d) => setFeaturedEvents(d.events || [])).catch(() => {});
     if (getToken()) {
       apiFetch<{ user: User }>('/api/v1/auth/me')
-        .then((d) => setUser(d.user))
+        .then((d) => {
+          setUser(d.user);
+          setShowGateway(false);
+        })
         .catch(() => setToken(null));
     }
   }, []);
 
   const navigate = (next: PageView) => {
+    setShowGateway(false);
     setView(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openAuth = (mode: 'login' | 'signup' = 'login') => {
+  const openAuth = (mode: 'login' | 'signup' = 'login', role: PortalRole | null = null) => {
     setAuthMode(mode);
+    setAuthRole(role);
     setAuthOpen(true);
+  };
+
+  const handleGatewayRole = (role: PortalRole) => {
+    openAuth('login', role);
+  };
+
+  const handleSkipGateway = () => {
+    setShowGateway(false);
+    setView('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogout = () => {
     setToken(null);
     setUser(null);
-    navigate('home');
-    showToast('Signed out gracefully.', 'success');
+    setView('home');
+    setShowGateway(true);
+    showToast('Signed out of MelaMitra.', 'success');
   };
 
   const handleSelectEvent = (ev: FestivalEvent) => {
@@ -74,64 +93,72 @@ export default function App() {
         transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
         className="flex min-h-screen flex-col origin-center"
       >
-        <Navbar
-          view={view}
-          setView={navigate}
-          user={user}
-          onOpenAuth={openAuth}
-          onLogout={handleLogout}
-          onReplayGate={() => setGateOpen(true)}
-        />
+        {showGateway && !user ? (
+          <RoleGateway onSelectRole={handleGatewayRole} onSkip={handleSkipGateway} />
+        ) : (
+          <>
+            <Navbar
+              view={view}
+              setView={navigate}
+              user={user}
+              onOpenAuth={(m) => openAuth(m, null)}
+              onLogout={handleLogout}
+              onReplayGate={() => setGateOpen(true)}
+            />
 
-        <main className="flex-1">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={view}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.28 }}
-            >
-              {view === 'home' && (
-                <HeroSection
-                  settings={settings}
-                  stats={stats}
-                  featuredEvents={featuredEvents}
-                  onExplore={() => navigate('events')}
-                  onOpenAuth={openAuth}
-                  onSelectEvent={handleSelectEvent}
-                  setView={navigate}
-                />
-              )}
-              {view === 'events' && (
-                <EventsExplorer
-                  user={user}
-                  initialEvent={selectedEvent}
-                  onClearInitial={() => setSelectedEvent(null)}
-                  onRequireAuth={openAuth}
-                  onToast={showToast}
-                />
-              )}
-              {view === 'dashboard' && user && (
-                <Dashboards user={user} onToast={showToast} onSettingsUpdated={setSettings} />
-              )}
-              {view === 'verify' && <VerifyPassView user={user} onToast={showToast} />}
-              {view === 'api-docs' && <ApiDocsView />}
-            </motion.div>
-          </AnimatePresence>
-        </main>
+            <main className="flex-1">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={view}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.28 }}
+                >
+                  {view === 'home' && (
+                    <HeroSection
+                      settings={settings}
+                      stats={stats}
+                      featuredEvents={featuredEvents}
+                      onExplore={() => navigate('events')}
+                      onOpenAuth={(m) => openAuth(m, null)}
+                      onSelectEvent={handleSelectEvent}
+                      setView={navigate}
+                    />
+                  )}
+                  {view === 'events' && (
+                    <EventsExplorer
+                      user={user}
+                      initialEvent={selectedEvent}
+                      onClearInitial={() => setSelectedEvent(null)}
+                      onRequireAuth={(m) => openAuth(m, null)}
+                      onToast={showToast}
+                    />
+                  )}
+                  {view === 'dashboard' && user && (
+                    <Dashboards user={user} onToast={showToast} onSettingsUpdated={setSettings} />
+                  )}
+                  {view === 'verify' && <VerifyPassView user={user} onToast={showToast} />}
+                  {view === 'api-docs' && <ApiDocsView />}
+                </motion.div>
+              </AnimatePresence>
+            </main>
 
-        <Footer settings={settings} setView={navigate} onOpenAuth={openAuth} />
+            <Footer settings={settings} setView={navigate} onOpenAuth={(m) => openAuth(m, null)} />
+          </>
+        )}
       </motion.div>
 
       <AuthModal
         open={authOpen}
         initialMode={authMode}
+        initialRole={authRole}
         onClose={() => setAuthOpen(false)}
         onSuccess={(u) => {
           setUser(u);
-          navigate('dashboard');
-          showToast(`Welcome, ${u.full_name}!`, 'success');
+          setShowGateway(false);
+          setView('dashboard');
+          showToast(`Welcome to MelaMitra, ${u.full_name}!`, 'success');
         }}
       />
 

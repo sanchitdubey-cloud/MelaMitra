@@ -61,7 +61,11 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
       <div className="mx-auto max-w-7xl px-6 py-14 grid gap-10 md:grid-cols-4">
         {/* Brand column */}
         <div className="md:col-span-2">
-          <h3 className="font-display text-2xl tracking-wider text-brass-gradient">UtsavHaat</h3>
+          <img
+            src="/images/melamitra-logo-light.svg"
+            alt="MelaMitra"
+            className="h-11 w-auto"
+          />
           <p className="mt-3 max-w-md text-sm leading-relaxed text-[#FBF6EC]/70">
             Celebrating India’s diversity, living crafts, and small business spirit. A modern
             courtyard connecting event organizers, Make in India stall owners, and festival explorers.
@@ -132,7 +136,7 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
             </li>
             <li className="flex items-center gap-2 pt-2 text-xs text-[#FBF6EC]/60">
               <Mail className="h-3.5 w-3.5 text-[#FF8A00]" />
-              {settings?.support_email || 'namaste@utsavhaat.in'}
+              {settings?.support_email || 'namaste@melamitra.in'}
             </li>
             <li className="flex items-center gap-2 text-xs text-[#FBF6EC]/60">
               <MapPin className="h-3.5 w-3.5 text-[#0D7A5F]" />
@@ -144,7 +148,7 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
 
       <div className="border-t border-white/10 px-6 py-4">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#FBF6EC]/55">
-          <span>© 2026 UtsavHaat. All rights reserved.</span>
+          <span>© 2026 MelaMitra. All rights reserved.</span>
           <span className="inline-flex items-center gap-1.5">
             Crafted with <Heart className="h-3.5 w-3.5 text-[#C9184A] fill-[#C9184A]" /> for Indian Small Businesses & Artisans
           </span>

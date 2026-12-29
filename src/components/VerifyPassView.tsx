@@ -10,7 +10,7 @@ interface VerifyPassViewProps {
 }
 
 export function VerifyPassView({ user, onToast }: VerifyPassViewProps) {
-  const [code, setCode] = useState('UH-PASS-2026-K8R4M2');
+  const [code, setCode] = useState('MM-PASS-2026-K8R4M2');
   const [pass, setPass] = useState<FestivalPass | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -51,7 +51,7 @@ export function VerifyPassView({ user, onToast }: VerifyPassViewProps) {
           Verify Digital <span className="text-saffron-gradient">ID Pass</span>
         </h1>
         <p className="mt-2 text-sm text-[#171933]/70">
-          Enter any UtsavHaat Unique Pass ID (try <code className="font-mono-code font-bold text-[#E85D04]">UH-PASS-2026-K8R4M2</code>) to verify authenticity at festival gates.
+          Enter any MelaMitra Unique Pass ID (try <code className="font-mono-code font-bold text-[#E85D04]">MM-PASS-2026-K8R4M2</code>) to verify authenticity at festival gates.
         </p>
 
         <form onSubmit={handleVerify} className="mt-8 flex flex-col sm:flex-row gap-3 max-w-xl mx-auto">
@@ -61,7 +61,7 @@ export function VerifyPassView({ user, onToast }: VerifyPassViewProps) {
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="UH-PASS-2026-XXXXXX"
+              placeholder="MM-PASS-2026-XXXXXX"
               className="w-full rounded-full border-2 border-[#D4A037]/40 bg-white pl-10 pr-4 py-3 text-sm font-mono-code uppercase"
             />
           </div>

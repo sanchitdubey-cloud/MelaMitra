@@ -32,32 +32,16 @@ export function Navbar({
     <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-6 pt-3">
       <div className="mx-auto max-w-7xl rounded-2xl border border-[#D4A037]/30 bg-[#0F1020]/82 backdrop-blur-xl shadow-[0_12px_40px_rgba(15,16,32,0.35)]">
         <div className="flex items-center justify-between px-4 sm:px-6 h-16">
-          {/* Brand Logo */}
+          {/* MelaMitra Brand Logo */}
           <button
             onClick={() => setView('home')}
-            className="flex items-center gap-3 group text-left"
+            className="flex items-center group text-left"
           >
-            <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#E85D04] via-[#FF8A00] to-[#D4A037] shadow-[0_0_20px_rgba(232,93,4,0.45)] transition-transform duration-300 group-hover:rotate-12 group-hover:scale-105">
-              <svg viewBox="0 0 36 36" className="h-6 w-6">
-                <path
-                  d="M6 30V15a12 12 0 0 1 24 0v15"
-                  fill="none"
-                  stroke="#FFF8E7"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                />
-                <path d="M18 8c2.6 4.2 5.2 6.6 5.2 9.8a5.2 5.2 0 1 1-10.4 0C12.8 14.6 15.4 12.2 18 8z" fill="#FFF8E7" />
-                <circle cx="18" cy="18" r="2.2" fill="#E85D04" />
-              </svg>
-            </div>
-            <div>
-              <span className="block font-display text-lg sm:text-xl leading-none tracking-wide text-brass-gradient">
-                UtsavHaat
-              </span>
-              <span className="hidden sm:block text-[9.5px] font-semibold uppercase tracking-[0.26em] text-[#FBF6EC]/65 mt-0.5">
-                Make in India Festivals
-              </span>
-            </div>
+            <img
+              src="/images/melamitra-logo-light.svg"
+              alt="MelaMitra"
+              className="h-9 sm:h-10 w-auto transition-transform duration-300 group-hover:scale-105"
+            />
           </button>
 
           {/* Center Nav Links */}
@@ -143,7 +127,7 @@ export function Navbar({
                   className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#E85D04] via-[#FF8A00] to-[#D4A037] px-4 py-1.5 text-xs sm:text-sm font-bold text-[#0F1020] shadow-[0_6px_22px_rgba(255,138,0,0.45)] transition hover:scale-[1.04]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Join Haat
+                  Join MelaMitra
                 </button>
               </>
             )}

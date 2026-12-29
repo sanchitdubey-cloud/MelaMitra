@@ -112,8 +112,8 @@ export function HeroSection({
           className="absolute inset-0 will-change-transform"
         >
           <img
-            src="/images/hero-courtyard.jpg"
-            alt="UtsavHaat Grand Indian Heritage Courtyard Festival"
+            src="/images/melamitra-hero.jpg"
+            alt="MelaMitra Grand Indian Heritage Courtyard Festival"
             className="h-full w-full object-cover opacity-55"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#0F1020]/82 via-[#0F1020]/55 to-[#0F1020]" />
@@ -399,7 +399,7 @@ export function HeroSection({
             Vocal for Local. Proudly Made in India.
           </h2>
           <p className="mt-4 text-sm sm:text-base text-[#FBF6EC]/78 leading-relaxed">
-            Every stall hosted on UtsavHaat empowers an independent Indian maker, weaver, potter,
+            Every stall hosted on MelaMitra empowers an independent Indian maker, weaver, potter,
             wellness founder, or family enterprise. Step through the gate and discover authentic craft.
           </p>
           <button

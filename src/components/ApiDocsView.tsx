@@ -6,7 +6,7 @@ const ENDPOINTS = [
   { method: 'GET', path: '/api/v1/health', desc: 'Service health check & timestamp' },
   { method: 'GET', path: '/api/v1/stats', desc: 'Live festival, stall, state & pass counters' },
   { method: 'GET', path: '/api/v1/events', desc: 'Paginated & filterable festival directory' },
-  { method: 'GET', path: '/api/v1/verify/UH-PASS-2026-K8R4M2', desc: 'Verify a festival QR pass ID' },
+  { method: 'GET', path: '/api/v1/verify/MM-PASS-2026-K8R4M2', desc: 'Verify a festival QR pass ID' },
   { method: 'POST', path: '/api/v1/auth/signup', desc: 'Register Organizer, Vendor, or Customer' },
   { method: 'POST', path: '/api/v1/auth/forgot-password', desc: 'Generate 6-digit OTP reset code' },
   { method: 'POST', path: '/api/v1/stalls', desc: 'Submit vendor stall registration (Auth)' },

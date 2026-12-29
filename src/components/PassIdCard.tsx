@@ -48,8 +48,8 @@ export function PassIdCard({ pass }: PassIdCardProps) {
             {/* Header */}
             <div className="px-6 pt-4 pb-3 flex items-center justify-between border-b border-white/15">
               <div>
-                <div className="font-display text-lg tracking-wider text-brass-gradient">UtsavHaat</div>
-                <div className="text-[9px] font-bold uppercase tracking-[0.28em] text-white/65">
+                <img src="/images/melamitra-logo-light.svg" alt="MelaMitra" className="h-7 w-auto" />
+                <div className="text-[9px] font-bold uppercase tracking-[0.24em] text-white/65 mt-0.5">
                   Official Festival ID Card
                 </div>
               </div>
@@ -146,7 +146,7 @@ export function PassIdCard({ pass }: PassIdCardProps) {
             </div>
 
             <div className="mt-auto pt-4 border-t border-[#D4A037]/30 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-[#171933]/55">
-              <span>UtsavHaat Pass Registry</span>
+              <span>MelaMitra Pass Registry</span>
               <span>Click to flip</span>
             </div>
           </div>

@@ -35,7 +35,7 @@ export async function downloadCsv(type: 'events' | 'stalls' | 'passes' | 'users'
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `utsavhaat-${type}.csv`;
+  a.download = `melamitra-${type}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
