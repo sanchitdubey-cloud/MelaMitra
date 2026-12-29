@@ -914,6 +914,10 @@ app.post('/api/v1/admin/admins/promote', requireAuth, requireAdminPerm('MANAGE_A
 
 // Serve built frontend in production
 const distDir = path.resolve(process.cwd(), 'dist');
+app.get('/favicon.ico', (_req, res) => {
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.sendFile(path.join(process.cwd(), 'public', 'images', 'melamitra-icon.svg'));
+});
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
   app.get('/{*splat}', (_req, res) => {
