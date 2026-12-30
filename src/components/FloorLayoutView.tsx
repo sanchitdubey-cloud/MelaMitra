@@ -21,7 +21,10 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
   const [busy, setBusy] = useState(false);
   const floors = layout?.floors || [];
   const chosen = booths.find(b => b.label === selected);
-  const show = (b: Booth) => [b.label,b.stall_name,b.category].join(' ').toLowerCase().includes(q.trim().toLowerCase());
+  const hi=localStorage.getItem('mm-language')==='hi';
+  const total=booths.filter(b=>b.stall_name).length;
+  const exact=booths.some(b=>b.label.toLowerCase()===q.trim().toLowerCase());
+  const show = (b: Booth) => exact ? b.label.toLowerCase()===q.trim().toLowerCase() : [b.label,b.stall_name,b.category].join(' ').toLowerCase().includes(q.trim().toLowerCase());
   async function update(label: string, body: object) {
     if (busy) return;
     setBusy(true);
@@ -37,14 +40,14 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
   if (!floors.length) return <p>Layout pending · {totalStalls} stalls</p>;
   return <section className="space-y-4 rounded-2xl bg-[#F9F5EA] p-4 text-left text-[#171933]">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h4 className="font-serif-editorial text-xl font-bold">Venue guide</h4>
-      <span className="text-xs font-bold">{booths.filter(b=>b.stall_name).length} exhibitors · {floors.reduce((n,f)=>n+f.stalls,0)} stalls</span>
+      <h4 className="font-serif-editorial text-xl font-bold">{hi?'स्थल का नक्शा':'Venue guide'}</h4>
+      <span className="text-xs font-bold">{total} {hi?'प्रदर्शक':total===1?'exhibitor':'exhibitors'} · {floors.reduce((n,f)=>n+f.stalls,0)} {hi?'स्टॉल':'stalls'}</span>
     </div>
     <div className="flex gap-2">
       <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-white px-3">
-        <Search size={16}/><input type="search" value={q} onChange={e=>setQ(e.target.value)} placeholder="Find a stall, brand or craft" className="min-w-0 flex-1 py-2 text-sm outline-none" />
+        <Search size={16}/><input type="search" value={q} onChange={e=>setQ(e.target.value)} placeholder={hi?'स्टॉल या शिल्प खोजें':'Find a stall, brand or craft'} className="min-w-0 flex-1 py-2 text-sm outline-none" />
       </label>
-      <button type="button" onClick={()=>setList(!list)} className="rounded-xl bg-[#171933] px-3 text-xs font-bold text-white">{list?'Grid view':'List view'}</button>
+      <button type="button" onClick={()=>setList(!list)} className="rounded-xl bg-[#171933] px-3 text-xs font-bold text-white">{hi?(list?'नक्शा':'सूची'):(list?'Grid view':'List view')}</button>
     </div>
     <div className="flex flex-wrap gap-4 text-xs font-semibold">
       <span className="inline-flex items-center gap-1"><MapPin size={15}/>{layout?.entryGate}</span>
@@ -63,7 +66,7 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
             className={'flex min-w-0 gap-1 rounded-lg px-2 py-2 text-left text-xs '+(list?'items-center ':'flex-col ')+
               (b.label===selected || b.label===highlight?'ring-2 ring-orange-500 ':'')+
               (b.blocked?'bg-stone-200 text-stone-600':b.stall_name?'bg-[#0D6956] text-white':'bg-white text-slate-600')}>
-            <b>{b.label}</b><span className="block w-full truncate">{b.stall_name || (b.blocked?'Closed':'Open')}</span>
+            <b>{b.label}</b><span className="block w-full truncate">{b.stall_name || (b.blocked?(hi?'बंद':'Closed'):(hi?'खाली':'Open'))}</span>
           </button>)}
         </div>
       </div>;

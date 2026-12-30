@@ -21,14 +21,16 @@ function AnimatedNumber({ value, suffix = '' }: { value: number; suffix?: string
     let start = 0;
     const duration = 900;
     const startTime = performance.now();
+    let frame:number;
     const tick = (now: number) => {
       const p = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
       start = Math.round(eased * value);
       setDisplay(start);
-      if (p < 1) requestAnimationFrame(tick);
+      if (p < 1) frame=requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    frame=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(frame);
   }, [value]);
   return (
     <span>

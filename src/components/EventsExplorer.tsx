@@ -89,8 +89,10 @@ export function EventsExplorer({
   useEffect(() => {
     if (!activeEvent) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeEvent(); };
+    const oldOverflow=document.body.style.overflow;
+    document.body.style.overflow='hidden';
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => { document.body.style.overflow=oldOverflow;window.removeEventListener('keydown', onKey); };
   }, [activeEvent]);
 
   useEffect(() => {
@@ -118,7 +120,13 @@ export function EventsExplorer({
     const abort=new AbortController();
     setLoading(true); setFailure('');
     const params=new URLSearchParams({q:debouncedQ,state:stateFilter,category:categoryFilter,sort,page:String(page),from,to,available:available?'1':'0'});
-    if (location.pathname.startsWith('/events')) history.replaceState(null,'',location.pathname+'?'+params);
+    const filters=new URLSearchParams(params);
+    for(const [key,val] of params) {
+      if(!val || (['state','category'].includes(key) && val==='ALL') || key==='sort' && val==='date_asc' ||
+        key==='page' && val==='1' || key==='available' && val==='0') filters.delete(key);
+    }
+    if (location.pathname.startsWith('/events')) history.replaceState(null,'',location.pathname+(filters.size?'?'+filters:''));
+    if(location.pathname.startsWith('/makers/')) return;
     params.set('limit','6');
     if (near) {params.set('lat',String(near.latitude));params.set('lng',String(near.longitude));}
     apiFetch('/api/v1/events?'+params,{signal:abort.signal}).then(data=>{
@@ -205,13 +213,13 @@ export function EventsExplorer({
       <div className="mx-auto max-w-7xl">
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="text-center max-w-3xl mx-auto">
           <span className="text-xs font-extrabold uppercase tracking-[0.28em] text-[#E85D04]">
-            Pan-India Festival Directory
+            {t('Pan-India Festival Directory','भारत के मेले')}
           </span>
           <h1 className="mt-2 font-display text-3xl sm:text-5xl text-[#171933]">
             {t('Discover Living Brand Festivals','अपने शहर के मेले खोजें')}
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#171933]/70">
-            Filter by state, craft category, or date. Book your holographic QR pass or register your small business stall.
+            {t('Filter by state, craft category, or date. Book your holographic QR pass or register your small business stall.','राज्य, शिल्प या तारीख के अनुसार खोजें। पास बुक करें या स्टॉल के लिए आवेदन दें।')}
           </p>
         </motion.div>
 
@@ -231,7 +239,7 @@ export function EventsExplorer({
             onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}
             className="rounded-xl border border-[#D4A037]/35 bg-[#FBF6EC] px-3.5 py-2.5 text-sm"
           >
-            <option value="ALL">All States</option>
+            <option value="ALL">{t('All States','सभी राज्य')}</option>
             {states.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           <select
@@ -239,10 +247,10 @@ export function EventsExplorer({
             onChange={(e) => setSort(e.target.value)}
             className="rounded-xl border border-[#D4A037]/35 bg-[#FBF6EC] px-3.5 py-2.5 text-sm"
           >
-            <option value="date_asc">Soonest First</option>
-            <option value="price_asc">Pass Price: Low → High</option>
-            <option value="price_desc">Pass Price: High → Low</option>
-            <option value="stalls_desc">Most Stalls</option>
+            <option value="date_asc">{t('Soonest First','पहले शुरू होने वाले')}</option>
+            <option value="price_asc">{t('Pass Price: Low → High','पास की कीमत · कम से अधिक')}</option>
+            <option value="price_desc">{t('Pass Price: High → Low','पास की कीमत · अधिक से कम')}</option>
+            <option value="stalls_desc">{t('Most Stalls','सबसे अधिक स्टॉल')}</option>
           </select>
         </div>
 
@@ -271,18 +279,18 @@ export function EventsExplorer({
                   : 'bg-white/80 text-[#171933]/75 border border-[#D4A037]/25 hover:border-[#E85D04]'
               }`}
             >
-              {cat === 'ALL' ? 'All Crafts' : cat}
+              {cat === 'ALL' ? t('All Crafts','सभी शिल्प') : cat}
             </button>
           ))}
         </div>
 
         {/* Events Grid */}
         {failure ? <p role="alert">{failure} <button onClick={()=>location.reload()}>Retry</button></p> : loading ? (
-          <div className="mt-16 text-center text-sm font-semibold text-[#171933]/60">Loading heritage courtyards...</div>
+          <div className="mt-16 text-center text-sm font-semibold text-[#171933]/60">{t('Loading heritage courtyards...','मेले खोज रहे हैं…')}</div>
         ) : events.length === 0 ? (
           <div className="mt-16 rounded-3xl border border-dashed border-[#D4A037] bg-white/70 p-14 text-center">
-            <p className="font-serif-editorial text-xl font-bold">No matching festivals found</p>
-            <p className="text-sm text-[#171933]/60 mt-1">Try clearing your search or choosing another state.</p>
+            <p className="font-serif-editorial text-xl font-bold">{t('No matching festivals found','कोई मेला नहीं मिला')}</p>
+            <p className="text-sm text-[#171933]/60 mt-1">{t('Try clearing your search or choosing another state.','दूसरा राज्य चुनें या खोज बदलें।')}</p>
           </div>
         ) : (
           <div className="mt-10 grid gap-7 md:grid-cols-2 lg:grid-cols-3">
@@ -364,12 +372,12 @@ export function EventsExplorer({
               initial={{ opacity: 0, scale: 0.93, y: 24 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              onClick={(e) => e.stopPropagation()}
+              role="dialog" aria-modal="true" aria-label={activeEvent.title} onClick={(e) => e.stopPropagation()}
               className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-[28px] border border-[#D4A037]/40 bg-[#FBF6EC] shadow-2xl"
             >
               <button
-                onClick={closeEvent}
-                className="fixed sm:absolute top-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-[#0F1020]/80 text-white hover:bg-[#E85D04] transition"
+                aria-label="Close festival" onClick={closeEvent}
+                className="absolute top-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-[#0F1020]/80 text-white hover:bg-[#E85D04] transition"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -382,28 +390,28 @@ export function EventsExplorer({
                     {activeEvent.heritage_theme}
                   </span>
                   <h2 className="mt-1 font-display text-2xl sm:text-3xl">{activeEvent.title}</h2>
-                  <p className="mt-1 text-xs text-white/80 flex items-center gap-3">
+                  <p className="mt-1 text-xs text-white flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-[#FF9F1C]" />{activeEvent.venue}, {activeEvent.city}</span>
-                    <span className="inline-flex items-center gap-1"><Calendar className="h-3.5 w-3.5 text-[#FF9F1C]" />{activeEvent.start_date}</span>
+                    <span className="inline-flex items-center gap-1"><Calendar className="h-3.5 w-3.5 text-[#FF9F1C]" />{activeEvent.start_date} – {activeEvent.end_date}</span>
                   </p>
                 </div>
               </div>
 
               <div className="mx-6 mt-4 flex flex-wrap items-center gap-3 text-xs font-bold text-emerald-800">
-                <a target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(activeEvent.title+' '+location.origin+path)}>WhatsApp ↗</a>
+                <a target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(activeEvent.title+' '+location.origin+path)}>WhatsApp</a>
                 <button onClick={()=>navigator.clipboard.writeText(location.origin+path).then(()=>onToast('Link copied')).catch(()=>onToast('Copy the URL in the address bar.','error'))}>{t('Copy link','लिंक कॉपी करें')}</button>
-                <a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(activeEvent.latitude!=null && activeEvent.longitude!=null ? activeEvent.latitude+','+activeEvent.longitude : activeEvent.venue+', '+activeEvent.city)}>{t('Directions','रास्ता देखें')} ↗</a>
-                {activeEvent.accepting && <a target="_blank" rel="noreferrer" href={'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:activeEvent.title,location:activeEvent.venue+', '+activeEvent.city,dates:activeEvent.start_date.replaceAll('-','')+'/'+new Date(Date.parse(activeEvent.end_date)+86400000).toISOString().slice(0,10).replaceAll('-','')})}>{t('Add to calendar','कैलेंडर में जोड़ें')} ↗</a>}
+                <a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(activeEvent.latitude!=null && activeEvent.longitude!=null ? activeEvent.latitude+','+activeEvent.longitude : activeEvent.venue+', '+activeEvent.city)}>{t('Directions','रास्ता देखें')}</a>
+                {activeEvent.accepting && <a target="_blank" rel="noreferrer" href={'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:activeEvent.title,location:activeEvent.venue+', '+activeEvent.city,dates:activeEvent.start_date.replaceAll('-','')+'/'+new Date(Date.parse(activeEvent.end_date)+86400000).toISOString().slice(0,10).replaceAll('-','')})}>{t('Add to calendar','कैलेंडर में जोड़ें')}</a>}
                 {activeEvent.accepting && user?.role==='CUSTOMER' && <button onClick={async()=>{
                   try {
                     const {saved}=await apiFetch('/api/v1/saved/'+activeEvent.id,{method:'PUT',body:JSON.stringify({save:!activeEvent.saved})});
                     setActiveEvent(prev=>prev?.id===activeEvent.id?{...prev,saved}:prev);
                     onToast(saved?'Saved. We’ll remind you the day before.':'Removed from saved events.');
                   } catch(e:any){onToast(e.message,'error');}
-                }}>{activeEvent.saved?'★ Saved · Remove':'☆ Save & remind me'}</button>}
+                }}>{activeEvent.saved?t('Saved · Remove','सहेजा · हटाएँ'):t('Save & remind me','सहेजें और याद दिलाएँ')}</button>}
                 <span>{activeEvent.organizer_org || activeEvent.organizer_name} {activeEvent.organizer_review==='VERIFIED' && '· Profile reviewed'}</span>
                 {activeEvent.deadline && <span>Exhibitor deadline · {activeEvent.deadline}</span>}
-                {activeEvent.accepting && !user && <button onClick={()=>signIn('stall')}>{t('Exhibit here','स्टॉल लगाएँ')}</button>}
+                {activeEvent.accepting && !activeEvent.inventory_review && (!activeEvent.deadline || activeEvent.deadline>=days(0)) && !user && <button onClick={()=>signIn('stall')}>{t('Exhibit here','स्टॉल लगाएँ')}</button>}
                 {!activeEvent.accepting && <strong className="text-red-700">{activeEvent.status==='CANCELLED'?'Festival cancelled':'Registration closed'}</strong>}
               </div>
 
@@ -425,10 +433,10 @@ export function EventsExplorer({
                     }`}
                   >
                     <Ticket className="h-3.5 w-3.5" />
-                    Book QR Pass
+                    {t('Book QR Pass','पास बुक करें')}
                   </button>
                 )}
-                {activeEvent.accepting && user?.role === 'VENDOR' && (
+                {activeEvent.accepting && !activeEvent.inventory_review && (!activeEvent.deadline || activeEvent.deadline>=days(0)) && user?.role === 'VENDOR' && (
                   <button
                     onClick={() => setModalTab('stall')}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
@@ -447,19 +455,19 @@ export function EventsExplorer({
                     <p className="text-sm leading-relaxed text-[#171933]/80">{activeEvent.description}</p>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                       <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
-                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Entry Pass</div>
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">{t('Entry Pass','प्रवेश पास')}</div>
                         <div className="font-serif-editorial text-xl font-bold text-[#0D7A5F]">₹{activeEvent.pass_price}</div>
                       </div>
                       <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
-                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Stall Fee</div>
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">{t('Stall Fee','स्टॉल शुल्क')}</div>
                         <div className="font-serif-editorial text-xl font-bold text-[#E85D04]">₹{activeEvent.stall_fee.toLocaleString('en-IN')}</div>
                       </div>
                       <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
-                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Stall Slots</div>
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">{t('Stall Slots','कुल स्टॉल')}</div>
                         <div className="font-serif-editorial text-xl font-bold text-[#171933]">{activeEvent.booked_stalls || 0}/{activeEvent.total_stalls}</div>
                       </div>
                       <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
-                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Active passes</div>
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">{t('Active passes','सक्रिय पास')}</div>
                         <div className="font-serif-editorial text-xl font-bold text-[#C9184A]">
                           {activeEvent.customer_count_hidden ? 'Hidden' : (activeEvent.passes_issued ?? 0)}
                         </div>
@@ -485,7 +493,7 @@ export function EventsExplorer({
                           {t('Book QR Pass','पास बुक करें')} (₹{activeEvent.pass_price})
                         </button>
                       )}
-                      {activeEvent.accepting && user?.role === 'VENDOR' && (
+                      {activeEvent.accepting && !activeEvent.inventory_review && (!activeEvent.deadline || activeEvent.deadline>=days(0)) && user?.role === 'VENDOR' && (
                         <button
                           type="button"
                           onClick={() => setModalTab('stall')}
@@ -499,13 +507,13 @@ export function EventsExplorer({
                     {approvedStalls.length > 0 && (
                       <div>
                         <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/65 mb-2.5">
-                          Confirmed Artisan Stalls ({approvedStalls.length})
+                          {t('Confirmed Artisan Stalls','पुष्टि किए गए स्टॉल')} ({approvedStalls.length})
                         </h4>
                         <div className="grid sm:grid-cols-2 gap-2.5">
                           {approvedStalls.map((s) => (
                             <div key={s.id} className="rounded-xl bg-white border border-[#D4A037]/20 p-3 text-xs">
                               <div className="flex justify-between font-bold">
-                                <a className="text-emerald-800 underline" href={'/makers/'+s.vendor_id}>{s.stall_name} ↗</a>
+                                <a className="text-emerald-800 underline" href={'/makers/'+s.vendor_id}>{s.stall_name}</a>
                                 <span className="font-mono-code text-[#0D7A5F]">{s.stall_number}</span>
                               </div>
                               <div className="text-[#171933]/60 mt-0.5">{s.category} · {s.vendor_city}</div>
@@ -529,8 +537,8 @@ export function EventsExplorer({
                     <form onSubmit={handleBookPass} className="space-y-4">
                       <div className="grid sm:grid-cols-3 gap-3">
                         {[
-                          { id: 'GENERAL' as const, label: 'General Entry', mult: 1 },
-                          { id: 'FAMILY' as const, label: 'Family (4x)', mult: 3 },
+                          { id: 'GENERAL' as const, label: t('General Entry','सामान्य प्रवेश'), mult: 1 },
+                          { id: 'FAMILY' as const, label: t('Family (4x)','परिवार (4 सदस्य)'), mult: 3 },
                           { id: 'VIP_ARTISAN' as const, label: 'VIP Artisan', mult: 4.5 },
                         ].map((tier) => (
                           <button
@@ -549,7 +557,7 @@ export function EventsExplorer({
                         ))}
                       </div>
                       <div className="grid sm:grid-cols-2 gap-3">
-                        <input required value={holderName} onChange={(e) => setHolderName(e.target.value)} placeholder="Full Name on ID Card *" className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
+                        <input required value={holderName} onChange={(e) => setHolderName(e.target.value)} placeholder={t('Full Name on ID Card *','पास पर पूरा नाम *')} className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
                         <div className="flex items-center rounded-xl border border-[#D4A037]/35 bg-white overflow-hidden">
                           <span className="px-3 py-2.5 text-xs font-extrabold text-[#171933]/70 bg-[#F2E8D5] border-r border-[#D4A037]/30 select-none">+91</span>
                           <input
@@ -568,7 +576,7 @@ export function EventsExplorer({
                         disabled={submitting}
                         className="w-full rounded-xl bg-gradient-to-r from-[#0D7A5F] to-[#10B981] py-3.5 text-sm font-extrabold text-white shadow-lg"
                       >
-                        {user ? (submitting ? 'Generating QR Pass...' : 'Confirm & Generate Digital ID Card') : 'Sign In to Book Pass'}
+                        {user ? (submitting ? 'Generating QR Pass...' : t('Confirm & Generate Digital ID Card','पास की पुष्टि करें')) : t('Sign In to Book Pass','पास के लिए लॉग इन करें')}
                       </button>
                     </form>
                   )
@@ -606,7 +614,7 @@ export function EventsExplorer({
                       >
                         <option value="">Preferred Floor (Optional)</option>
                         {activeEvent.layout.floors.map((f, i) => (
-                          <option key={f.id || i} value={f.name}>
+                          <option key={f.id || i} value={f.id}>
                             F{i + 1}: {f.name} ({f.stalls} stalls)
                           </option>
                         ))}

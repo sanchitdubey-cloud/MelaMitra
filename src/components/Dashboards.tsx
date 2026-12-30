@@ -486,7 +486,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
 
             {/* Live Multi-Floor Layout & Banner Editor */}
             {editingEvent && editLayout && (
-              <form ref={editFormRef} onSubmit={handleSaveEdit} className="scroll-mt-24 rounded-3xl border-2 border-[#0D7A5F] bg-white p-6 sm:p-8 shadow-xl space-y-5">
+              <form key={editingEvent.id} ref={editFormRef} onSubmit={handleSaveEdit} className="scroll-mt-24 rounded-3xl border-2 border-[#0D7A5F] bg-white p-6 sm:p-8 shadow-xl space-y-5">
                 <div className="flex items-center justify-between">
                   <h3 className="font-serif-editorial text-2xl font-bold inline-flex items-center gap-2">
                     <Layout className="h-5 w-5 text-[#0D7A5F]" /> Editing: {editingEvent.title}
@@ -571,7 +571,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <input value={editLayout.stageLabel} onChange={(e) => setEditLayout({ ...editLayout, stageLabel: e.target.value })} placeholder="Stage Label" className="rounded-xl border px-3 py-2 text-sm" />
-                  <input value={editLayout.entryGate} onChange={(e) => setEditLayout({ ...editLayout, entryGate: e.target.value })} placeholder="Entry Gate Label" className="rounded-xl border px-3 py-2 text-sm" />
+                  <input required value={editLayout.entryGate} onChange={(e) => setEditLayout({ ...editLayout, entryGate: e.target.value })} placeholder="Entry Gate Label" className="rounded-xl border px-3 py-2 text-sm" />
                 </div>
 
                 <label className="block text-xs font-bold">Maximum exhibitors per category · 0 for no limit
@@ -688,7 +688,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                         <a href={'/makers/'+s.vendor_id} target="_blank" rel="noreferrer" className="underline">Maker portfolio ↗</a>
                         <p>{s.category} · {s.space_size} · {s.needs_power?'Power needed':'No power needed'}</p>
                         <p>{s.event_status} · Setup {s.setup_time || 'TBC'} · Dismantle {s.teardown_time || 'TBC'}</p>
-                        <p>Floor preference · {s.preferred_floor || 'Any'}</p>
+                        <p>Floor preference · {(s.layout || events.find(ev=>ev.id===s.event_id)?.layout)?.floors.find(f=>f.id===s.preferred_floor)?.name || s.preferred_floor || 'Any'}</p>
                         <p className="whitespace-pre-wrap break-words">{s.description}</p>
                         <p>{s.vendor_name} {s.vendor_phone}</p>
                       </details></td>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiFetch, getToken, setToken } from './api';
@@ -6,16 +6,20 @@ import { ShopGateIntro } from './components/ShopGateIntro';
 import { RoleGateway, type PortalRole } from './components/RoleGateway';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
-import { EventsExplorer } from './components/EventsExplorer';
+const EventsExplorer = lazy(()=>import('./components/EventsExplorer').then(m=>({default:m.EventsExplorer})));
 import { AuthModal } from './components/AuthModal';
-import { Dashboards } from './components/Dashboards';
-import { AdminConsole } from './components/AdminConsole';
-import { VerifyPassView } from './components/VerifyPassView';
-import { ApiDocsView } from './components/ApiDocsView';
+const Dashboards = lazy(()=>import('./components/Dashboards').then(m=>({default:m.Dashboards})));
+const AdminConsole = lazy(()=>import('./components/AdminConsole').then(m=>({default:m.AdminConsole})));
+const VerifyPassView = lazy(()=>import('./components/VerifyPassView').then(m=>({default:m.VerifyPassView})));
+const ApiDocsView = lazy(()=>import('./components/ApiDocsView').then(m=>({default:m.ApiDocsView})));
 import { Footer } from './components/Footer';
 import type { FestivalEvent, PageView, SiteSettings, User } from './types';
 
 export default function App() {
+  return <Suspense fallback={<p className="p-16 text-center">Loading MelaMitra…</p>}><Marketplace/></Suspense>;
+}
+
+function Marketplace() {
   const isAdminHash = () => window.location.hash.startsWith('#admin');
   const getVerifyHashCode = () => {
     const m = window.location.hash.match(/^#verify\/([A-Za-z0-9-]+)/i);
@@ -84,8 +88,15 @@ export default function App() {
 
   useEffect(() => {
     apiFetch<{ settings: SiteSettings }>('/api/v1/settings').then((d) => setSettings(d.settings)).catch(() => {});
+  }, []);
+
+  useEffect(()=>{
+    if(view!=='home') return;
     apiFetch('/api/v1/stats').then((d) => setStats(d)).catch(() => {});
     apiFetch('/api/v1/events?limit=6&featured=1').then((d) => setFeaturedEvents(d.events || [])).catch(() => {});
+  }, [view]);
+
+  useEffect(()=>{
     if (getToken()) {
       apiFetch<{ user: User }>('/api/v1/auth/me')
         .then((d) => {
@@ -214,7 +225,7 @@ export default function App() {
               entityCount={entityCount}
               onOpenNotifications={() => {
                 setShowGateway(false);
-                setView('dashboard');
+                navigate('dashboard');
                 setScrollToNotifs((n) => n + 1);
               }}
             />
