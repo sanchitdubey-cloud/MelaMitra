@@ -326,6 +326,43 @@ test('copied editions track actual admissions, previous exhibitors and invitatio
   assert.equal(editions.find((e) => e.id === event.id).arrivals, 3);
 });
 
+test('two reminder sweeps produce one notice and skip removed or cancelled events', async () => {
+  const { sendReminders } = await import('../server/community.js');
+  const startDate = new Date(Date.parse(today()) + 86400000).toISOString().slice(0, 10);
+  const attending = await create({ title: 'Looms tomorrow', startDate });
+  const removed = await create({ title: 'Removed tomorrow', startDate });
+  const cancelled = await create({ title: 'Cancelled tomorrow', startDate });
+  for (const event of [attending, removed, cancelled]) {
+    await api('saved/' + event.id, visitor, 'PUT', { save: true });
+  }
+  await api('saved/' + removed.id, visitor, 'PUT', { save: false });
+  await edit(cancelled.id, { status: 'CANCELLED' });
+  sendReminders();
+  sendReminders();
+  const notices = db
+    .prepare("SELECT subject FROM notifications WHERE recipient_email=? AND subject LIKE 'Tomorrow · %'")
+    .all(visitor.user.email);
+  assert.deepEqual(notices.map((n) => n.subject), ['Tomorrow · Looms tomorrow']);
+});
+
+test('venue changes and cancellations notify each affected person once', async () => {
+  const event = await create({ title: 'Weaving weekend' });
+  await book(event.id);
+  await apply(event.id, maker);
+  await edit(event.id, { venue: 'North hall' });
+  await edit(event.id, { venue: 'North hall' });
+  await edit(event.id, { status: 'CANCELLED' });
+  for (const subject of ['Festival details changed', 'Festival cancelled']) {
+    const recipients = db
+      .prepare('SELECT recipient_email FROM notifications WHERE subject=?')
+      .all(subject + ' · ' + event.title);
+    assert.deepEqual(
+      recipients.map((r) => r.recipient_email).sort(),
+      [visitor.user.email, maker.user.email].sort(),
+    );
+  }
+});
+
 test('a transient mail failure retries the same delivery without duplicating the inbox', async () => {
   const { sendNotification, flushNotifications } = await import('../server/notify.js');
   process.env.BREVO_API_KEY = 'unused-in-this-test';
