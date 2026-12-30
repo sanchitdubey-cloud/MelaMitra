@@ -50,6 +50,7 @@ export interface Booth {
 }
 
 export interface FestivalEvent {
+  inventory_review?: number;
   saved?: boolean;
   accepting?: boolean;
   latitude?: number|null;

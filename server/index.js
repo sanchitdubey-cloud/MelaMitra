@@ -19,7 +19,7 @@ import {
 } from './db.js';
 import { isBrevoConfigured, sendNotification } from './notify.js';
 
-import { initInventory, syncBooths, booths, changeBooth, decide, validateLayout } from './inventory.js';
+import { initInventory, importInventory, syncBooths, booths, changeBooth, decide, validateLayout } from './inventory.js';
 import { initAdmission, gateRoutes, inspect, admit } from './admission.js';
 import { initCommunity, communityRoutes, sendReminders } from './community.js';
 import { initOperations, operationsRoutes, releaseScheduled, releaseState } from './operations.js';
@@ -30,7 +30,12 @@ initCommunity();
 initOperations();
 transaction(() => {
   for (const e of db.prepare('SELECT * FROM events WHERE NOT EXISTS (SELECT 1 FROM booths WHERE event_id=events.id)').all()) {
-    syncBooths(e.id, parseLayout(e.layout_json, e.total_stalls));
+    try {
+      importInventory(e, parseLayout(e.layout_json, e.total_stalls));
+    } catch (err) {
+      if (err.status!==409) throw err;
+      db.prepare('UPDATE events SET inventory_review=1 WHERE id=?').run(e.id);
+    }
   }
 });
 
@@ -125,11 +130,13 @@ function generatePassCode() {
 }
 
 function parseLayout(raw, totalStalls = 40) {
-  if (totalStalls === 1 && (!raw || JSON.parse(raw || '{}')?.floors?.length !== 1)) {
+  let parsed;
+  try { parsed=JSON.parse(raw || '{}'); } catch { parsed={}; }
+  if (totalStalls === 1 && parsed?.floors?.length !== 1) {
     return { cols: 1, entryGate: 'Main gate', stageLabel: 'Stage', floors: [{ id: 'F-1', name: 'Ground floor', color: '#0D7A5F', stalls: 1 }], notes: '' };
   }
   try {
-    const parsed = JSON.parse(raw || '{}');
+    // Normalize older zone-based layouts.
     if (parsed && Array.isArray(parsed.floors) && parsed.floors.length > 0) return parsed;
     if (parsed && Array.isArray(parsed.zones) && parsed.zones.length > 0) {
       return {
@@ -495,10 +502,12 @@ app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER'), (req, res) => 
     return res.status(400).json({ error: 'End date cannot be earlier than start date.' });
   }
   if (!req.body.draft && endDate < today()) return res.status(400).json({ error: 'Choose current or future dates.' });
+  if (!layout && (!Number.isSafeInteger(Number(totalStalls??40)) || Number(totalStalls??40)<1)) return res.status(400).json({error:'Choose a positive whole number of stalls.'});
   const incoming = layout?.floors ? layout : parseLayout(JSON.stringify(layout), Number(totalStalls ?? 40));
   const floors = validateLayout(incoming).floors;
   const slots = floors.reduce((n,f) => n + f.stalls,0);
   const layoutJson = JSON.stringify(incoming);
+  const created = transaction(() => {
 
   const info = db.prepare(`
     INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id, visibility)
@@ -511,7 +520,8 @@ app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER'), (req, res) => 
     layoutJson, req.user.id, req.body.draft ? 'DRAFT' : releaseState()
   );
   syncBooths(info.lastInsertRowid, JSON.parse(layoutJson));
-  const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
+  return db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
+  });
   res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
 });
 
@@ -528,6 +538,9 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
     totalStalls, stallFee, passPrice, status, description, layout, imageUrl,
   } = req.body || {};
 
+  if (layout && (!Array.isArray(layout.floors) || !layout.floors.length)) return res.status(400).json({error:'Provide at least one floor.'});
+  if (req.body.deadline && req.body.deadline>(endDate || ev.end_date)) return res.status(400).json({error:'The application deadline must be within or before the event.'});
+  if (req.body.setup_time && req.body.teardown_time && req.body.setup_time>=req.body.teardown_time) return res.status(400).json({error:'Dismantling must follow setup.'});
   const nextLayout = layout && Array.isArray(layout.floors) && layout.floors.length >= 1
     ? {
         ...layout,
@@ -556,9 +569,19 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
   const problem = checkTransition(ev, nextStatus, visibility, startDate || ev.start_date, endDate || ev.end_date);
   if (problem) return res.status(409).json({ error: problem });
   const updated = transaction(() => {
-    if (nextLayout) syncBooths(ev.id, nextLayout);
+    if (nextLayout) {
+      if (ev.inventory_review) {
+        const assigned = db.prepare("SELECT stall_number FROM stall_registrations WHERE event_id=? AND status='APPROVED'").all(ev.id);
+        if (assigned.length>computedSlots || new Set(assigned.map(s=>s.stall_number)).size!==assigned.length || assigned.some(s=>!s.stall_number)) {
+          throw Object.assign(new Error('Remove conflicting assignments or increase capacity first.'),{status:409});
+        }
+        db.prepare('UPDATE events SET inventory_review=0 WHERE id=?').run(ev.id);
+      }
+      syncBooths(ev.id,nextLayout);
+    }
 
     else if (computedSlots !== ev.total_stalls) throw Object.assign(new Error('Resize the floors to change capacity.'), { status: 409 });
+    if (req.body.categoryCap > 0 && db.prepare("SELECT 1 FROM stall_registrations WHERE event_id=? AND status='APPROVED' GROUP BY category HAVING COUNT(*)>?").get(ev.id,req.body.categoryCap)) throw Object.assign(new Error('An approved category already exceeds this limit.'), {status:409});
     if (req.body.categoryCap !== undefined) db.prepare('UPDATE events SET category_cap=? WHERE id=?').run(Math.max(0, Math.trunc(Number(req.body.categoryCap))),ev.id);
   db.prepare(`
     UPDATE events SET title=?, tagline=?, venue=?, city=?, state=?, start_date=?, end_date=?,
@@ -604,6 +627,7 @@ app.post('/api/v1/events/:id/duplicate', requireAuth, requireRole('ORGANIZER'), 
     return res.status(403).json({ error: 'You can only duplicate events that you personally hosted.' });
   }
   const newTitle = `${ev.title} (Copy)`;
+  const created = transaction(() => {
   const info = db.prepare(`
     INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id, visibility, copied_start)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UPCOMING', 0, ?, 'DRAFT', ?)
@@ -614,7 +638,12 @@ app.post('/api/v1/events/:id/duplicate', requireAuth, requireRole('ORGANIZER'), 
     ev.heritage_theme, ev.layout_json, req.user.id, ev.start_date
   );
   syncBooths(info.lastInsertRowid, parseLayout(ev.layout_json,ev.total_stalls));
-  const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
+  db.prepare(`UPDATE booths AS dest SET (size,power,blocked)=(SELECT size,power,blocked FROM booths src
+      WHERE src.event_id=? AND src.floor_id=dest.floor_id AND src.position=dest.position)
+      WHERE dest.event_id=? AND EXISTS (SELECT 1 FROM booths src WHERE src.event_id=? AND src.floor_id=dest.floor_id AND src.position=dest.position)`).run(ev.id,info.lastInsertRowid,ev.id);
+  db.prepare('UPDATE events SET latitude=?,longitude=?,category_cap=? WHERE id=?').run(ev.latitude,ev.longitude,ev.category_cap,info.lastInsertRowid);
+  return db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
+  });
   res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
 });
 
@@ -631,6 +660,7 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
     return res.status(400).json({ error: 'This event is no longer accepting stall registrations.' });
   }
   if (event.deadline && event.deadline<today()) return res.status(409).json({error:'The exhibitor deadline has passed.'});
+  if(event.inventory_review) return res.status(409).json({error:"The organizer is reviewing this layout."});
   const waitlist = event.approved_count >= event.total_stalls || !booths(event.id).some(b=>!b.blocked && !b.registration_id);
   if (!stallName?.trim()) return res.status(400).json({ error: 'Stall / brand name is required.' });
   if (db.prepare('SELECT id FROM stall_registrations WHERE event_id = ? AND vendor_id = ?').get(event.id, req.user.id)) {

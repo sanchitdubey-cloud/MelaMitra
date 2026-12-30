@@ -238,6 +238,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
   const handleStallDecision = async (id: number, status: 'APPROVED' | 'REJECTED' | 'REVOKED' | 'PENDING', reason?: string, stage?: string) => {
     try {
       await apiFetch(`/api/v1/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status, reason, stage, stallNumber: choices[id] }) });
+      setChoices({});
       onToast(`Decision saved · ${stage || status}`, 'success');
       loadData();
     } catch (err: any) {
@@ -427,6 +428,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                           <button onClick={()=>outreach(ev.id,'notice')}>Announce</button>
                           <button onClick={()=>outreach(ev.id,'urgent')} className="text-red-800">Urgent update</button>
                         </div>}
+                        {!!ev.inventory_review && <p className="text-sm text-red-700">Review existing stall assignments, then save the floor layout to reopen applications.</p>}
                         <div className="font-bold text-[#171933]">{ev.title}</div>
                         <div className="text-xs text-[#171933]/65">
                           {ev.visibility} · {ev.status} · {ev.start_date} · {ev.city}, {ev.state} · Floors: <strong>{ev.layout?.floors?.length || 1}</strong> · Stalls: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong> · Admitted: <strong>{ev.arrivals || 0}</strong>

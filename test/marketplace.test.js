@@ -188,3 +188,38 @@ test('scheduled release and support notifications',async()=>{
   await api('notifications/read',visitor,'POST',{through:inbox.notifications[0].id});
   assert.equal((await api('counts',visitor)).unread,0);
 });
+
+test('legacy A-12 maps to its actual position and conflicting legacy data can be repaired',async()=>{
+  const {importInventory,booths}=await import('../server/inventory.js');
+  const event=await create({totalStalls:30});
+  const s=await apply(event.id,maker);
+  await decision(s.id,'APPROVED',{stallNumber:'A-12'});
+  db.prepare('DELETE FROM booths WHERE event_id=?').run(event.id);
+  importInventory(event,event.layout);
+  assert.equal(booths(event.id).find(b=>b.stall_name)?.position,12);
+  assert.ok(!booths(event.id).some(b=>b.label==='A-12-1'));
+  db.prepare('DELETE FROM booths WHERE event_id=?').run(event.id);
+  const other=await apply(event.id,maker2);
+  db.prepare("UPDATE stall_registrations SET status='APPROVED', stall_number='A-12' WHERE id=?").run(other.id);
+  importInventory(event,event.layout);
+  assert.equal(db.prepare('SELECT inventory_review FROM events WHERE id=?').get(event.id).inventory_review,1);
+  await edit(event.id,{layout:event.layout},409);
+  await decision(other.id,'REVOKED');
+  await edit(event.id,{layout:event.layout});
+  assert.equal(booths(event.id).filter(b=>b.stall_name).length,1);
+});
+
+test('stall editing, duplication and category limits persist without copying assignments',async()=>{
+  const event=await create({totalStalls:4});
+  const update=body=>api('events/'+event.id+'/booths/A-01',org,'PATCH',body);
+  await update({size:'8x8 ft',blocked:true});
+  await update({swap:'A-02'});
+  await edit(event.id,{categoryCap:1});
+  await decision((await apply(event.id,maker)).id);
+  await decision((await apply(event.id,maker2)).id,'APPROVED',{},409);
+  const copy=(await api('events/'+event.id+'/duplicate',org,'POST',{},201)).event;
+  const rows=db.prepare('SELECT * FROM booths WHERE event_id=?').all(copy.id);
+  assert.equal(rows.find(b=>b.blocked).position,2);
+  assert.equal(copy.category_cap,1);
+  assert.equal(db.prepare('SELECT count(*) n FROM stall_registrations WHERE event_id=?').get(copy.id).n,0);
+});
