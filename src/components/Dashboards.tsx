@@ -82,7 +82,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
   const [evForm, setEvForm] = useState({
     title: '', tagline: '', category: 'Handloom & Textiles', description: '',
     pincode: '', city: user.city || '', state: user.state || 'Rajasthan', venue: '',
-    startDate: '2027-03-20', endDate: '2027-03-22', totalStalls: '50',
+    startDate: '', endDate: '', totalStalls: '50',
     stallFee: '4500', passPrice: '199', imageUrl: '/images/event-textiles.jpg',
     heritageTheme: 'Swadeshi Heritage',
   });
@@ -194,6 +194,9 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
       await apiFetch(`/api/v1/events/${editingEvent.id}`, {
         method: 'PUT',
         body: JSON.stringify({
+          title: editingEvent.title, category: editingEvent.category, description: editingEvent.description,
+          startDate: editingEvent.start_date, endDate: editingEvent.end_date,
+          publish: (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish',
           venue: editVenue,
           city: editCity,
           state: editState,
@@ -205,7 +208,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
           layout: editLayout,
         }),
       });
-      onToast('Event banner, multi-floor layout & slots published live!', 'success');
+      onToast('Festival updated.', 'success');
       setEditingEvent(null);
       loadData();
     } catch (err: any) {
@@ -216,8 +219,8 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
   const handleHostEvent = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch('/api/v1/events', { method: 'POST', body: JSON.stringify(evForm) });
-      onToast('Festival published live on MelaMitra!', 'success');
+      await apiFetch('/api/v1/events', { method: 'POST', body: JSON.stringify({ ...evForm, draft: (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'draft' }) });
+      onToast('Festival saved.', 'success');
       setShowHostForm(false);
       loadData();
     } catch (err: any) {
@@ -250,15 +253,16 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
   const handleDuplicateEvent = async (id: number) => {
     try {
       await apiFetch(`/api/v1/events/${id}/duplicate`, { method: 'POST' });
-      onToast('Event duplicated as UPCOMING draft!', 'success');
+      onToast('Private draft created. Choose new dates before publishing.', 'success');
       loadData();
     } catch (err: any) { onToast(err.message, 'error'); }
   };
 
   const handleDeleteEvent = async (id: number) => {
+    if (!confirm('Archive this festival? Records will be kept and the festival will become read only.')) return;
     try {
       await apiFetch(`/api/v1/events/${id}`, { method: 'DELETE' });
-      onToast('Event deleted.', 'success');
+      onToast('Event archived.', 'success');
       loadData();
     } catch (err: any) { onToast(err.message, 'error'); }
   };
@@ -377,6 +381,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
             <textarea value={evForm.description} onChange={(e) => setEvForm({ ...evForm, description: e.target.value })} rows={3} placeholder="Describe the festival highlights..." className="w-full rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
             <div className="flex gap-3">
               <button className="rounded-full bg-[#171933] px-6 py-2.5 text-sm font-bold text-[#F4D06F]">Publish Festival</button>
+              <button value="draft" className="rounded-full border px-4 text-sm font-bold">Save private draft</button>
               <button type="button" onClick={() => setShowHostForm(false)} className="rounded-full border px-6 py-2.5 text-sm font-bold">Cancel</button>
             </div>
           </motion.form>
@@ -394,12 +399,12 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                       <div>
                         <div className="font-bold text-[#171933]">{ev.title}</div>
                         <div className="text-xs text-[#171933]/65">
-                          {ev.city}, {ev.state} · Floors: <strong>{ev.layout?.floors?.length || 1}</strong> · Stalls: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong>
+                          {ev.visibility} · {ev.status} · {ev.start_date} · {ev.city}, {ev.state} · Floors: <strong>{ev.layout?.floors?.length || 1}</strong> · Stalls: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1.5 self-start sm:self-center">
                         <button
-                          onClick={() => openEditor(ev)}
+                          disabled={ev.visibility === 'ARCHIVED'} onClick={() => openEditor(ev)}
                           className="inline-flex items-center gap-1.5 rounded-full bg-[#171933] px-4 py-2 text-xs font-bold text-[#F4D06F] hover:bg-[#E85D04] hover:text-white transition"
                         >
                           <Edit3 className="h-3.5 w-3.5" /> Edit
@@ -412,8 +417,8 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                           <Copy className="h-3.5 w-3.5" />
                         </button>
                         <button
-                          onClick={() => handleDeleteEvent(ev.id)}
-                          title="Delete Event"
+                          disabled={ev.visibility === 'ARCHIVED'} onClick={() => handleDeleteEvent(ev.id)}
+                          title="Archive event"
                           className="inline-flex items-center justify-center rounded-full border border-red-200 bg-white px-2.5 py-2 text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -451,6 +456,14 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                   <button type="button" onClick={() => setEditingEvent(null)} className="text-xs font-bold text-[#171933]/60 hover:text-red-600">Close</button>
                 </div>
 
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(['title','category','start_date','end_date','description'] as const).map(key =>
+                    <label key={key} className="text-xs font-bold capitalize">{key.replace('_', ' ')}
+                      <input required={key !== 'description'} type={key.endsWith('date') ? 'date' : 'text'}
+                        className="mt-1 w-full rounded-xl border p-3" value={editingEvent[key]}
+                        onChange={e => setEditingEvent({ ...editingEvent, [key]: e.target.value })} />
+                    </label>)}
+                </div>
                 {/* Banner Photo Editor */}
                 <div className="space-y-2">
                   <label className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/70 inline-flex items-center gap-1.5">
@@ -573,8 +586,9 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                 <FloorLayoutView layout={editLayout} totalStalls={totalEditStalls} />
 
                 <button className="rounded-full bg-[#0D7A5F] px-7 py-2.5 text-sm font-extrabold text-white shadow-lg">
-                  Save Banner, Floors &amp; Publish Live
+                  Save changes
                 </button>
+                {editingEvent.visibility === 'DRAFT' && <button value="publish" className="rounded-full bg-[#0D7A5F] px-6 py-3 font-bold text-white">Publish draft</button>}
               </form>
             )}
           </>

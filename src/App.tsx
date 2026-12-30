@@ -39,7 +39,7 @@ export default function App() {
   const [authRole, setAuthRole] = useState<PortalRole | null>(null);
   const [authAllowedRoles, setAuthAllowedRoles] = useState<PortalRole[]>(['ORGANIZER', 'VENDOR', 'CUSTOMER']);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
-  const [stats, setStats] = useState({ totalEvents: 6, totalStalls: 4, totalPasses: 2, totalStates: 6 });
+  const [stats, setStats] = useState({ totalEvents: 0, totalStalls: 0, totalPasses: 0, totalStates: 0 });
   const [featuredEvents, setFeaturedEvents] = useState<FestivalEvent[]>([]);
   const [selectedEvent, setSelectedEvent] = useState<FestivalEvent | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -97,7 +97,7 @@ export default function App() {
   useEffect(() => {
     apiFetch<{ settings: SiteSettings }>('/api/v1/settings').then((d) => setSettings(d.settings)).catch(() => {});
     apiFetch('/api/v1/stats').then((d) => setStats(d)).catch(() => {});
-    apiFetch('/api/v1/events?limit=6').then((d) => setFeaturedEvents(d.events || [])).catch(() => {});
+    apiFetch('/api/v1/events?limit=6&featured=1').then((d) => setFeaturedEvents(d.events || [])).catch(() => {});
     if (getToken()) {
       apiFetch<{ user: User }>('/api/v1/auth/me')
         .then((d) => {

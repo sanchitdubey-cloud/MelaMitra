@@ -5,6 +5,8 @@
   "type": "module",
   "description": "UtsavHaat — Indian Cultural Heritage Brand Festival & Stall Marketplace supporting Make in India",
   "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
     "dev": "vite",
     "dev:server": "node --watch server/index.js",
     "build": "vite build",

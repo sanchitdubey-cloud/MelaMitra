@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 
-const dbPath = path.resolve(process.cwd(), process.env.DB_PATH || './data/melamitra.db');
+const dbPath = process.env.DB_PATH === ':memory:' ? ':memory:' : path.resolve(process.cwd(), process.env.DB_PATH || './data/melamitra.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 export const db = new DatabaseSync(dbPath);
@@ -309,6 +309,8 @@ export function initDatabase() {
   safeAddColumn('stall_registrations', 'rejection_reason', "TEXT NOT NULL DEFAULT ''");
   safeAddColumn('password_resets', 'role', "TEXT NOT NULL DEFAULT ''");
 
+  safeAddColumn('events', 'visibility', "TEXT NOT NULL DEFAULT 'PUBLIC'");
+  safeAddColumn('events', 'copied_start', "TEXT");
   // Performance indexes for foreign keys and hot filters
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);
@@ -334,8 +336,10 @@ export function initDatabase() {
   const insertSetting = db.prepare('INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SITE_SETTINGS)) insertSetting.run(k, v);
 
-  seedIfEmpty();
-  ensureDemoAccounts();
+  if (process.env.SEED_DEMO === 'true' || (process.env.NODE_ENV !== 'production' && process.env.SEED_DEMO !== 'false')) {
+    seedIfEmpty();
+    ensureDemoAccounts();
+  }
 }
 
 /**

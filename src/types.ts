@@ -44,6 +44,7 @@ export interface User {
 }
 
 export interface FestivalEvent {
+  visibility: 'DRAFT' | 'PUBLIC' | 'ARCHIVED';
   id: number;
   slug: string;
   title: string;

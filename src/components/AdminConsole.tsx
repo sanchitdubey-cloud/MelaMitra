@@ -211,9 +211,10 @@ export function AdminConsole({
   };
 
   const handleDeleteEvent = async (id: number) => {
+    if (!confirm('Archive this festival? Records will be kept and the festival will become read only.')) return;
     try {
       await apiFetch(`/api/v1/admin/events/${id}`, { method: 'DELETE' });
-      onToast('Event deleted.', 'success');
+      onToast('Event archived.', 'success');
       loadOverview();
     } catch (err: any) { onToast(err.message, 'error'); }
   };
@@ -426,12 +427,12 @@ export function AdminConsole({
                     <td className="py-3 pr-3">{ev.city}</td>
                     <td className="py-3 pr-3">{ev.approved_stalls || 0}/{ev.total_stalls}</td>
                     <td className="py-3 pr-3">
-                      <select value={ev.status} onChange={(e) => handleUpdateEventStatus(ev, e.target.value)} className="rounded-lg border border-[#D4A037]/40 px-2 py-1 text-[11px]">
+                      <span>{ev.visibility} </span><select disabled={ev.visibility !== 'PUBLIC'} value={ev.status} onChange={(e) => handleUpdateEventStatus(ev, e.target.value)} className="rounded-lg border border-[#D4A037]/40 px-2 py-1 text-[11px]">
                         <option>OPEN</option><option>UPCOMING</option><option>COMPLETED</option><option>CANCELLED</option>
                       </select>
                     </td>
                     <td className="py-3">
-                      <button onClick={() => handleDeleteEvent(ev.id)} className="text-red-600 hover:text-red-800"><Trash2 className="h-4 w-4" /></button>
+                      <button disabled={ev.visibility === 'ARCHIVED'} title="Archive event" onClick={() => handleDeleteEvent(ev.id)} className="text-red-600 hover:text-red-800"><Trash2 className="h-4 w-4" /></button>
                     </td>
                   </tr>
                 ))}

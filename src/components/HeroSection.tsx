@@ -221,10 +221,10 @@ export function HeroSection({
             className="mt-14 mx-auto max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 rounded-3xl border border-[#D4A037]/30 bg-[#0F1020]/68 p-4 sm:p-5 backdrop-blur-xl shadow-2xl"
           >
             {[
-              { label: 'Live Festivals', value: stats.totalEvents || 6, suffix: '+', icon: Calendar },
-              { label: 'Artisan Stalls', value: stats.totalStalls || 4, suffix: '+', icon: Store },
-              { label: 'Indian States', value: stats.totalStates || 6, suffix: '', icon: MapPin },
-              { label: 'QR Passes Issued', value: stats.totalPasses || 2, suffix: '+', icon: Users },
+              { label: 'Live Festivals', value: stats.totalEvents, suffix: '+', icon: Calendar },
+              { label: 'Artisan Stalls', value: stats.totalStalls, suffix: '+', icon: Store },
+              { label: 'Indian States', value: stats.totalStates, suffix: '', icon: MapPin },
+              { label: 'QR Passes Issued', value: stats.totalPasses, suffix: '+', icon: Users },
             ].map((stat) => (
               <div key={stat.label} className="text-center py-1">
                 <stat.icon className="mx-auto h-4 w-4 text-[#F4D06F] mb-1.5 opacity-90" />

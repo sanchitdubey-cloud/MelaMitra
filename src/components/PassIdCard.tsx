@@ -113,7 +113,7 @@ function CardBack({ pass }: { pass: FestivalPass }) {
       <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-[#E85D04] via-[#F4D06F] to-[#0D7A5F] mb-4" />
       <div className="flex items-center gap-2 text-[#E85D04]">
         <ShieldCheck className="h-5 w-5 shrink-0" />
-        <span className="text-[11px] font-extrabold uppercase tracking-[0.22em]">Make in India Verified</span>
+        <span className="text-[11px] font-extrabold uppercase tracking-[0.22em]">MelaMitra Festival Pass</span>
       </div>
       <h4 className="mt-2.5 font-serif-editorial text-xl font-bold leading-snug break-words">{pass.event_title}</h4>
       <p className="mt-1 text-xs text-[#171933]/75 break-words">{pass.venue}{pass.city ? `, ${pass.city}` : ''}</p>

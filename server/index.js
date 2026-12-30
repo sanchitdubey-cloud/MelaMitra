@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { pathToFileURL } from 'node:url';
+import { accepting, applyChange, archiveEvent, checkDates, checkTransition, liveSql, today, transaction } from './events.js';
 import express from 'express';
 import cors from 'cors';
 import crypto from 'node:crypto';
@@ -19,7 +21,7 @@ import { isBrevoConfigured, sendNotification } from './notify.js';
 
 initDatabase();
 
-const app = express();
+export const app = express();
 const PORT = Number(process.env.PORT || 3001);
 const JWT_SECRET = process.env.JWT_SECRET || 'melamitra-dev-secret-2026';
 
@@ -192,10 +194,10 @@ app.get('/api/v1/settings', (_req, res) => {
 
 app.get('/api/v1/stats', (_req, res) => {
   res.json({
-    totalEvents: db.prepare('SELECT COUNT(*) AS c FROM events').get().c,
+    totalEvents: db.prepare(`SELECT COUNT(*) AS c FROM events e WHERE ${liveSql}`).get().c,
     totalStalls: db.prepare("SELECT COUNT(*) AS c FROM stall_registrations WHERE status = 'APPROVED'").get().c,
     totalPasses: db.prepare("SELECT COUNT(*) AS c FROM passes WHERE status = 'ACTIVE'").get().c,
-    totalStates: db.prepare('SELECT COUNT(DISTINCT state) AS c FROM events').get().c,
+    totalStates: db.prepare(`SELECT COUNT(DISTINCT state) AS c FROM events e WHERE ${liveSql}`).get().c,
   });
 });
 
@@ -234,7 +236,7 @@ app.post('/api/v1/auth/signup', async (req, res) => {
     organizationName?.trim() || null, businessName?.trim() || null,
     gstOrUdyam?.trim() || null, categoryFocus?.trim() || null,
     website?.trim() || null, bio?.trim() || null,
-    makeInIndiaPledge ? 1 : 1
+    makeInIndiaPledge ? 1 : 0
   );
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
@@ -365,7 +367,7 @@ app.get('/api/v1/events', optionalAuth, (req, res) => {
   const page = Math.max(1, Number(req.query.page || 1));
   const limit = Math.min(24, Math.max(1, Number(req.query.limit || 9)));
 
-  const where = [];
+  const where = [liveSql];
   const params = [];
   if (q) {
     where.push('(LOWER(e.title) LIKE ? OR LOWER(e.city) LIKE ? OR LOWER(e.state) LIKE ? OR LOWER(e.category) LIKE ?)');
@@ -375,6 +377,7 @@ app.get('/api/v1/events', optionalAuth, (req, res) => {
   if (state && state !== 'ALL') { where.push('e.state = ?'); params.push(state); }
   if (category && category !== 'ALL') { where.push('e.category = ?'); params.push(category); }
 
+  if (req.query.featured === '1') where.push("e.featured=1");
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const orderSql = ({
     date_asc: 'e.start_date ASC',
@@ -408,8 +411,8 @@ app.get('/api/v1/events', optionalAuth, (req, res) => {
     allowVendorSeeCustomerCount: allowVendorCount,
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     filters: {
-      states: db.prepare('SELECT DISTINCT state FROM events ORDER BY state ASC').all().map((r) => r.state),
-      categories: db.prepare('SELECT DISTINCT category FROM events ORDER BY category ASC').all().map((r) => r.category),
+      states: db.prepare(`SELECT DISTINCT state FROM events e WHERE ${liveSql} ORDER BY state ASC`).all().map((r) => r.state),
+      categories: db.prepare(`SELECT DISTINCT category FROM events e WHERE ${liveSql} ORDER BY category ASC`).all().map((r) => r.category),
     },
   });
 });
@@ -425,7 +428,7 @@ app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
     WHERE ${isNum ? 'e.id = ?' : 'e.slug = ?'}
   `).get(isNum ? Number(key) : key);
 
-  if (!ev) return res.status(404).json({ error: 'Event not found' });
+  if (!ev || ev.visibility !== 'PUBLIC') return res.status(404).json({ error: 'Event not found' });
 
   const allowVendorCount = canVendorSeeCustomerCount();
   const isVendor = req.user?.role === 'VENDOR';
@@ -459,21 +462,22 @@ app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER'), (req, res) => 
   if (!title?.trim() || !category?.trim() || !city?.trim() || !state?.trim() || !venue?.trim() || !startDate || !endDate) {
     return res.status(400).json({ error: 'Please fill in all required event details.' });
   }
-  if (new Date(endDate).getTime() < new Date(startDate).getTime()) {
+  if (!checkDates(startDate, endDate)) {
     return res.status(400).json({ error: 'End date cannot be earlier than start date.' });
   }
+  if (!req.body.draft && endDate < today()) return res.status(400).json({ error: 'Choose current or future dates.' });
   const slots = Math.max(1, Number(totalStalls || 40));
   const layoutJson = JSON.stringify(layout && Array.isArray(layout.zones) ? layout : parseLayout(null, slots));
 
   const info = db.prepare(`
-    INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', 0, ?)
+    INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id, visibility)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', 0, ?, ?)
   `).run(
     slugify(title), title.trim(), tagline?.trim() || 'Celebrating India’s Finest Makers',
     category.trim(), description?.trim() || '', city.trim(), state.trim(), venue.trim(),
     startDate, endDate, slots, Number(stallFee || 4500), Number(passPrice || 199),
     imageUrl || '/images/event-textiles.jpg', heritageTheme?.trim() || 'Swadeshi Heritage',
-    layoutJson, req.user.id
+    layoutJson, req.user.id, req.body.draft ? 'DRAFT' : 'PUBLIC'
   );
   const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
@@ -509,9 +513,13 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
   const nextLayoutJson = nextLayout ? JSON.stringify(nextLayout) : ev.layout_json;
   const nextStatus = ['OPEN', 'UPCOMING', 'COMPLETED', 'CANCELLED'].includes(status) ? status : ev.status;
 
+  const visibility = req.body.publish ? 'PUBLIC' : ev.visibility;
+  const problem = checkTransition(ev, nextStatus, visibility, startDate || ev.start_date, endDate || ev.end_date);
+  if (problem) return res.status(409).json({ error: problem });
+  const updated = transaction(() => {
   db.prepare(`
     UPDATE events SET title=?, tagline=?, venue=?, city=?, state=?, start_date=?, end_date=?,
-      total_stalls=?, stall_fee=?, pass_price=?, status=?, description=?, layout_json=?, image_url=?
+      total_stalls=?, stall_fee=?, pass_price=?, status=?, description=?, layout_json=?, image_url=?, visibility=?, category=?
     WHERE id=?
   `).run(
     title?.trim() || ev.title, tagline?.trim() ?? ev.tagline, venue?.trim() || ev.venue,
@@ -519,10 +527,11 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
     computedSlots, stallFee !== undefined ? Number(stallFee) : ev.stall_fee,
     passPrice !== undefined ? Number(passPrice) : ev.pass_price, nextStatus,
     description?.trim() ?? ev.description, nextLayoutJson,
-    imageUrl?.trim() || ev.image_url, ev.id
+    imageUrl?.trim() || ev.image_url, visibility, req.body.category?.trim() || ev.category, ev.id
   );
 
-  const updated = db.prepare('SELECT * FROM events WHERE id = ?').get(ev.id);
+    return applyChange(ev);
+  });
   res.json({ event: { ...updated, layout: parseLayout(updated.layout_json, updated.total_stalls) } });
 });
 
@@ -533,8 +542,7 @@ app.delete('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, re
   if (ev.organizer_id !== req.user.id) {
     return res.status(403).json({ error: 'You can only delete events that you personally hosted.' });
   }
-  db.prepare('DELETE FROM events WHERE id = ?').run(ev.id);
-  res.json({ ok: true });
+  return archiveEvent(ev.id, res);
 });
 
 app.post('/api/v1/events/:id/duplicate', requireAuth, requireRole('ORGANIZER'), (req, res) => {
@@ -545,13 +553,13 @@ app.post('/api/v1/events/:id/duplicate', requireAuth, requireRole('ORGANIZER'), 
   }
   const newTitle = `${ev.title} (Copy)`;
   const info = db.prepare(`
-    INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UPCOMING', 0, ?)
+    INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id, visibility, copied_start)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UPCOMING', 0, ?, 'DRAFT', ?)
   `).run(
     slugify(newTitle), newTitle, ev.tagline, ev.category, ev.description,
     ev.city, ev.state, ev.venue, ev.start_date, ev.end_date,
     ev.total_stalls, ev.stall_fee, ev.pass_price, ev.image_url,
-    ev.heritage_theme, ev.layout_json, req.user.id
+    ev.heritage_theme, ev.layout_json, req.user.id, ev.start_date
   );
   const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
@@ -566,7 +574,7 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
     FROM events e JOIN users u ON u.id = e.organizer_id WHERE e.id = ?
   `).get(Number(eventId));
   if (!event) return res.status(404).json({ error: 'Event not found.' });
-  if (event.status !== 'OPEN' && event.status !== 'UPCOMING') {
+  if (!accepting(event)) {
     return res.status(400).json({ error: 'This event is no longer accepting stall registrations.' });
   }
   if (event.approved_count >= event.total_stalls) {
@@ -683,6 +691,7 @@ app.post('/api/v1/passes', requireAuth, requireRole('CUSTOMER'), async (req, res
   `).get(Number(eventId));
   if (!event) return res.status(404).json({ error: 'Event not found.' });
 
+  if (!accepting(event)) return res.status(409).json({ error: 'This event is closed.' });
   const tierKey = PASS_TIERS[passType] ? passType : 'GENERAL';
   const tier = PASS_TIERS[tierKey];
   const amount = Math.round(event.pass_price * tier.mult);
@@ -917,6 +926,9 @@ app.put('/api/v1/admin/events/:id', requireAuth, requireAdminPerm('MANAGE_EVENTS
   const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(req.params.id));
   if (!ev) return res.status(404).json({ error: 'Event not found.' });
   const { title, city, state, venue, totalStalls, stallFee, passPrice, status } = req.body || {};
+  const problem = checkTransition(ev, status || ev.status, ev.visibility, ev.start_date, ev.end_date);
+  if (problem) return res.status(409).json({ error: problem });
+  transaction(() => {
   db.prepare('UPDATE events SET title=?, city=?, state=?, venue=?, total_stalls=?, stall_fee=?, pass_price=?, status=? WHERE id=?').run(
     title?.trim() || ev.title, city?.trim() || ev.city, state?.trim() || ev.state, venue?.trim() || ev.venue,
     totalStalls !== undefined ? Number(totalStalls) : ev.total_stalls,
@@ -924,14 +936,15 @@ app.put('/api/v1/admin/events/:id', requireAuth, requireAdminPerm('MANAGE_EVENTS
     passPrice !== undefined ? Number(passPrice) : ev.pass_price,
     status || ev.status, ev.id
   );
+    applyChange(ev);
+  });
   logAudit(req.user, 'EDIT_EVENT', 'EVENT', ev.id, `Edited event "${title || ev.title}"`);
   res.json({ ok: true });
 });
 
 app.delete('/api/v1/admin/events/:id', requireAuth, requireAdminPerm('MANAGE_EVENTS'), (req, res) => {
-  db.prepare('DELETE FROM events WHERE id = ?').run(Number(req.params.id));
-  logAudit(req.user, 'DELETE_EVENT', 'EVENT', req.params.id, `Deleted event #${req.params.id}`);
-  res.json({ ok: true });
+  archiveEvent(Number(req.params.id), res);
+  if (res.statusCode === 200) logAudit(req.user, 'ARCHIVE_EVENT', 'EVENT', req.params.id, 'Archived festival');
 });
 
 // Users Management (Admin)
@@ -949,6 +962,9 @@ app.delete('/api/v1/admin/users/:id', requireAuth, requireAdminPerm('MANAGE_USER
   const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
   if (!target) return res.status(404).json({ error: 'User not found.' });
   if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account.' });
+  if (db.prepare('SELECT 1 FROM events WHERE organizer_id=? UNION SELECT 1 FROM passes WHERE customer_id=? UNION SELECT 1 FROM stall_registrations WHERE vendor_id=?').get(target.id, target.id, target.id)) {
+    return res.status(409).json({ error: 'This account has festival history. Disable it instead.' });
+  }
   db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
   logAudit(req.user, 'DELETE_USER', 'USER', target.id, `Deleted user ${target.email}`);
   res.json({ ok: true });
@@ -1047,6 +1063,6 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) app.listen(PORT, () => {
   console.log(`🪔 MelaMitra API server running at http://localhost:${PORT} (Email: ${isBrevoConfigured() ? 'Brevo HTTPS API' : 'In-App Log'})`);
 });
