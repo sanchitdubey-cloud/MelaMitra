@@ -7,7 +7,7 @@ type Profile = { id:number; business_name:string; city:string; category_focus:st
   bio:string; products:Product[]; review_state:string; make_in_india_pledge:number };
 type MakerData = { maker:Profile; following:boolean; qr:string; appearances:(FestivalEvent & {attended:number; stall_number:string})[];
   reviews:{rating:number; comment:string; title:string}[] };
-type ProfileData = { maker:Profile; followers:number; views:number; enquiries:{full_name:string; email:string; message:string}[] };
+type ProfileData = { activity:{applications:number;approvals:number}; maker:Profile; followers:number; views:number; enquiries:{full_name:string; email:string; message:string}[] };
 type Collection = { makers:Profile[]; saved:FestivalEvent[]; suggested:(FestivalEvent & {following:number})[] };
 type Toast = (msg:string, type?:'success'|'error')=>void;
 const field='w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm';
@@ -111,6 +111,7 @@ function VendorProfile({toast}:{toast:Toast}){
       <a className="font-bold text-emerald-800" href={'/makers/'+m.id}>View profile &amp; QR ↗</a>
     </div>
     <p>{views} page requests · {followers} followers · {enquiries.length} enquiries</p>
+    <p>{data.activity.applications} stall applications · {data.activity.approvals} approved</p>
     <details><summary className="cursor-pointer font-bold">Brand story and products</summary>
       <form onSubmit={save} className="mt-4 grid gap-3 sm:grid-cols-2">
         <label>Brand<input name="businessName" defaultValue={m.business_name} required className={field}/></label>
@@ -143,6 +144,7 @@ export function CollectionPanel({user,toast}:{user:User;toast:Toast}){
       {!!data.makers.length && <div className="flex flex-wrap gap-3"><b>Following</b>{data.makers.map(m=><a key={m.id} className="underline" href={'/makers/'+m.id}>{m.business_name}</a>)}</div>}
       {!!data.saved.length && <div className="flex flex-wrap gap-3"><b>Saved festivals</b>{data.saved.map(e=><a className="underline" key={e.id} href={'/events/'+e.slug}>{e.title} · {e.status}</a>)}</div>}
       <h2 className="font-serif-editorial text-2xl font-bold">Recommended for you</h2>
+      {!data.suggested.length && <p>{user.role==='VENDOR'?'No new festivals with open stalls right now.':'No upcoming festivals right now.'}</p>}
       <div className="grid gap-3 sm:grid-cols-2">{data.suggested.map(e=><a className="rounded-xl bg-[#FBF6EC] p-3" href={'/events/'+e.slug} key={e.slug}>
         <b>{e.title}</b><p>{e.city} · {e.start_date}</p>
         <span className="text-xs text-emerald-800">{e.following?'A maker you follow':e.city===user.city?'In your city':e.category===user.category_focus?'Matches your craft':e.category}</span>

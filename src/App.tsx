@@ -240,7 +240,7 @@ function Marketplace() {
                       stats={stats}
                       featuredEvents={featuredEvents}
                       onExplore={() => navigate('events')}
-                      onOpenAuth={(m) => openAuth(m, null, m === 'signup' ? ['ORGANIZER', 'VENDOR'] : ['ORGANIZER', 'VENDOR', 'CUSTOMER'])}
+                      onOpenAuth={(m) => user ? navigate(user.role==='VENDOR' ? 'events' : 'dashboard') : openAuth(m, null, m === 'signup' ? ['ORGANIZER', 'VENDOR'] : ['ORGANIZER', 'VENDOR', 'CUSTOMER'])}
                       onSelectEvent={(ev) => { setSelectedEvent(ev); navigate('events'); }}
                       setView={navigate}
                     />

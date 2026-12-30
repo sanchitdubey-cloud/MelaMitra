@@ -17,6 +17,11 @@ interface EventsExplorerProps {
   onToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
+function canApply(event:FestivalEvent) {
+  const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+  return event.accepting && !event.inventory_review && !event.application && (!event.deadline || event.deadline>=today);
+}
+
 export function EventsExplorer({
   user,
   initialEvent,
@@ -140,7 +145,7 @@ export function EventsExplorer({
 
   useEffect(()=>{
     setActiveEvent(null);setApprovedStalls([]);setIssuedPass(null);setDetailError('');
-    setPreferredFloor('');setStallDesc('');setPassType('GENERAL');
+    setPreferredFloor('');setSpaceSize('10x10 ft');setNeedsPower(true);setStallDesc('');setPassType('GENERAL');
     const slug=path.match(/^\/events\/([^/]+)/)?.[1];
     if(!slug) {intent.current=null;return;}
     const abort=new AbortController();
@@ -148,7 +153,7 @@ export function EventsExplorer({
       if(abort.signal.aborted) return;
       setActiveEvent(data.event);setApprovedStalls(data.stalls);
       const requested=intent.current;
-      setModalTab(data.event.accepting && ((requested==='stall' && user?.role==='VENDOR') ||
+      setModalTab(data.event.accepting && ((requested==='stall' && user?.role==='VENDOR' && canApply(data.event)) ||
         (requested==='pass' && user?.role==='CUSTOMER')) ? requested : 'overview');
       intent.current=null;
       if(user?.role==='VENDOR') {
@@ -184,20 +189,27 @@ export function EventsExplorer({
     }
   };
 
-  const handleRegisterStall = async (e: FormEvent) => {
+  const handleRegisterStall = async (e: FormEvent, quick = false) => {
     e.preventDefault();
     if (!user) return signIn('stall');
-    if (!activeEvent) return;
+    if (!activeEvent || submitting || !canApply(activeEvent)) return;
+    const fields = quick
+      ? { stallName: user.business_name, category: user.category_focus, description: user.bio,
+          spaceSize: '10x10 ft', needsPower: true, preferredFloor: '' }
+      : { stallName, category: stallCat, description: stallDesc, spaceSize, needsPower, preferredFloor };
     setSubmitting(true);
     try {
-      await apiFetch('/api/v1/stalls', {
+      const { stall } = await apiFetch<{stall: StallRegistration}>('/api/v1/stalls', {
         method: 'POST',
-        body: JSON.stringify({ eventId: activeEvent.id, stallName, category: stallCat, description: stallDesc, spaceSize, needsPower, preferredFloor }),
+        body: JSON.stringify({ eventId: activeEvent.id, ...fields }),
       });
       onChanged();
-      onToast('Application recorded. See your dashboard for approval or waitlist status.', 'success');
-      setModalTab('overview');
-      setStallDesc('');
+      const status = stall.stage === 'WAITLISTED' ? 'You are on the waitlist.' : 'Pending organizer approval.';
+      onToast('Application recorded. ' + status, 'success');
+      if (location.pathname === path) {
+        setActiveEvent(current => current?.id === activeEvent.id ? {...current, application: stall} : current);
+        setModalTab('overview');
+      }
     } catch (err: any) {
       onToast(err.message, 'error');
     } finally {
@@ -411,7 +423,7 @@ export function EventsExplorer({
                 }}>{activeEvent.saved?t('Saved · Remove','सहेजा · हटाएँ'):t('Save & remind me','सहेजें और याद दिलाएँ')}</button>}
                 <span>{activeEvent.organizer_org || activeEvent.organizer_name} {activeEvent.organizer_review==='VERIFIED' && '· Profile reviewed'}</span>
                 {activeEvent.deadline && <span>Exhibitor deadline · {activeEvent.deadline}</span>}
-                {activeEvent.accepting && !activeEvent.inventory_review && (!activeEvent.deadline || activeEvent.deadline>=days(0)) && !user && <button onClick={()=>signIn('stall')}>{t('Exhibit here','स्टॉल लगाएँ')}</button>}
+                {canApply(activeEvent) && !user && <button onClick={()=>signIn('stall')}>{t('Exhibit here','स्टॉल लगाएँ')}</button>}
                 {!activeEvent.accepting && <strong className="text-red-700">{activeEvent.status==='CANCELLED'?'Festival cancelled':'Registration closed'}</strong>}
               </div>
 
@@ -436,7 +448,7 @@ export function EventsExplorer({
                     {t('Book QR Pass','पास बुक करें')}
                   </button>
                 )}
-                {activeEvent.accepting && !activeEvent.inventory_review && (!activeEvent.deadline || activeEvent.deadline>=days(0)) && user?.role === 'VENDOR' && (
+                {canApply(activeEvent) && user?.role === 'VENDOR' && (
                   <button
                     onClick={() => setModalTab('stall')}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
@@ -493,7 +505,7 @@ export function EventsExplorer({
                           {t('Book QR Pass','पास बुक करें')} (₹{activeEvent.pass_price})
                         </button>
                       )}
-                      {activeEvent.accepting && !activeEvent.inventory_review && (!activeEvent.deadline || activeEvent.deadline>=days(0)) && user?.role === 'VENDOR' && (
+                      {canApply(activeEvent) && user?.role === 'VENDOR' && (
                         <button
                           type="button"
                           onClick={() => setModalTab('stall')}
@@ -504,6 +516,21 @@ export function EventsExplorer({
                         </button>
                       )}
                     </div>
+                    {activeEvent.application && user?.role === 'VENDOR' && (
+                      <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm">
+                        <strong>Your application · {(activeEvent.application.stage || activeEvent.application.status).replaceAll('_',' ')}</strong>
+                        {activeEvent.application.stall_number && <p>Stall {activeEvent.application.stall_number}</p>}
+                        {activeEvent.application.rejection_reason && <p>{activeEvent.application.rejection_reason}</p>}
+                      </div>
+                    )}
+                    {canApply(activeEvent) && user?.role === 'VENDOR' && user.business_name && user.category_focus &&
+                      activeEvent.booths?.some(b=>!b.blocked && !b.registration_id && b.power && (!b.size || b.size==='10x10 ft')) && (
+                      <div className="rounded-xl bg-white p-4 text-sm">
+                        <p>{user.business_name} · {user.category_focus} · 10x10 ft with power · Any floor</p>
+                        <button type="button" disabled={submitting} onClick={e=>handleRegisterStall(e,true)}
+                          className="mt-2 font-bold text-emerald-800 underline">Apply now with my storefront</button>
+                      </div>
+                    )}
                     {approvedStalls.length > 0 && (
                       <div>
                         <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/65 mb-2.5">

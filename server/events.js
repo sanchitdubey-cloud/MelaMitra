@@ -3,6 +3,8 @@ import { sendNotification } from './notify.js';
 
 export const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 export const liveSql = "e.visibility='PUBLIC' AND e.status IN ('OPEN','UPCOMING') AND e.end_date >= date('now','+330 minutes')";
+export const openBoothSql = `e.inventory_review=0 AND (e.deadline IS NULL OR e.deadline='' OR e.deadline>=date('now','+330 minutes')) AND EXISTS (SELECT 1 FROM booths b WHERE b.event_id=e.id AND b.blocked=0
+    AND NOT EXISTS (SELECT 1 FROM stall_registrations s WHERE s.event_id=e.id AND s.stall_number=b.label AND s.status='APPROVED'))`;
 export function accepting(event) {
   return event.visibility === 'PUBLIC' && ['OPEN', 'UPCOMING'].includes(event.status) && event.end_date >= today();
 }

@@ -50,6 +50,7 @@ export interface Booth {
 }
 
 export interface FestivalEvent {
+  application?: Pick<StallRegistration,'status'|'stage'|'stall_number'|'rejection_reason'>;
   inventory_review?: number;
   saved?: boolean;
   accepting?: boolean;

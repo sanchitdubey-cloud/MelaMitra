@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { pathToFileURL } from 'node:url';
-import { accepting, applyChange, archiveEvent, checkDates, checkTransition, liveSql, today, transaction } from './events.js';
+import { accepting, applyChange, archiveEvent, checkDates, checkTransition, liveSql, openBoothSql, today, transaction } from './events.js';
 import express from 'express';
 import cors from 'cors';
 import crypto from 'node:crypto';
@@ -401,8 +401,7 @@ app.get('/api/v1/events', optionalAuth, (req, res) => {
   }
   if (req.query.from) {where.push('e.end_date >= ?');params.push(req.query.from);}
   if (req.query.to) {where.push('e.start_date <= ?');params.push(req.query.to);}
-  if (req.query.available==='1') where.push(`e.inventory_review=0 AND (e.deadline IS NULL OR e.deadline='' OR e.deadline>=date('now','+330 minutes')) AND EXISTS (SELECT 1 FROM booths b WHERE b.event_id=e.id AND b.blocked=0
-    AND NOT EXISTS (SELECT 1 FROM stall_registrations s WHERE s.event_id=e.id AND s.stall_number=b.label AND s.status='APPROVED'))`);
+  if (req.query.available==='1') where.push(openBoothSql);
   if (req.query.lat && req.query.lng) {
     const lat=Number(req.query.lat), lng=Number(req.query.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({error:'Invalid location.'});
@@ -478,6 +477,8 @@ app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
   res.json({
     event: {
       ...ev,
+      application: isVendor ? db.prepare(`SELECT status, stage, stall_number, rejection_reason
+        FROM stall_registrations WHERE event_id=? AND vendor_id=?`).get(ev.id,req.user.id) : undefined,
       saved: !!req.user && !!db.prepare('SELECT 1 FROM saved_events WHERE event_id=? AND customer_id=?').get(ev.id,req.user.id),
       layout: parseLayout(ev.layout_json, ev.total_stalls), booths: booths(ev.id), accepting: accepting(ev),
       passes_issued: isVendor && !allowVendorCount ? null : ev.passes_issued,

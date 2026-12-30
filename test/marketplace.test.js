@@ -224,6 +224,27 @@ test('stall editing, duplication and category limits persist without copying ass
   assert.equal(db.prepare('SELECT count(*) n FROM stall_registrations WHERE event_id=?').get(copy.id).n,0);
 });
 
+test('vendor suggestions track inventory and application status survives reopening',async()=>{
+  const vendor=await signup('VENDOR','BagMaker');
+  const event=await create({category:'Custom bags'});
+  await api('profile',vendor,'PUT',{businessName:'BagMaker',category:'Custom bags',products:[]});
+  const recommended=async()=> (await api('collection',vendor)).suggested.some(e=>e.slug===event.slug);
+  assert.ok(await recommended());
+  const first=await apply(event.id,maker2);
+  await decision(first.id);
+  assert.equal(await recommended(),false);
+  await apply(event.id,vendor);
+  const get=async user=>(await api('events/'+event.slug,user)).event.application;
+  assert.equal((await get(vendor)).stage,'WAITLISTED');
+  assert.equal((await get(maker2)).status,'APPROVED');
+  assert.equal(await get(visitor),undefined);
+  assert.equal(await get(maker),undefined);
+  assert.deepEqual((await api('profile',vendor)).activity,{applications:1,approvals:0});
+  await decision(first.id,'REVOKED');
+  assert.equal((await get(vendor)).stage,'OFFERED');
+  assert.equal(await recommended(),false);
+});
+
 test('a transient mail failure retries the same delivery without duplicating the inbox',async()=>{
   const {sendNotification,flushNotifications}=await import('../server/notify.js');
   process.env.BREVO_API_KEY='unused-in-this-test';

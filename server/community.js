@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { db } from './db.js';
-import { liveSql, today } from './events.js';
+import { liveSql, openBoothSql, today } from './events.js';
 import { sendNotification } from './notify.js';
 
 export function initCommunity(){
@@ -88,7 +88,9 @@ export function communityRoutes(app,{requireAuth:auth,requireRole:role,optionalA
     const followers=db.prepare('SELECT count(*) AS n FROM follows WHERE vendor_id=?').get(id).n;
     const enquiries=db.prepare(`SELECT u.full_name,u.email,q.message,q.created FROM enquiries q JOIN users u ON u.id=q.customer_id WHERE q.vendor_id=? ORDER BY q.rowid DESC`).all(id);
     const views=db.prepare('SELECT views FROM maker_products WHERE vendor_id=?').get(id)?.views || 0;
-    res.json({maker:{...maker,products:JSON.parse(maker.products || '[]')},followers,enquiries,views});
+    const activity=db.prepare(`SELECT count(*) AS applications, count(*) FILTER(WHERE status='APPROVED') AS approvals
+      FROM stall_registrations WHERE vendor_id=?`).get(id);
+    res.json({maker:{...maker,products:JSON.parse(maker.products || '[]')},followers,enquiries,views,activity});
   });
 
   app.put('/api/v1/makers/:id/follow',auth,role('CUSTOMER'),(req,res)=>{
@@ -127,8 +129,9 @@ export function communityRoutes(app,{requireAuth:auth,requireRole:role,optionalA
     const suggested=db.prepare(`SELECT e.slug,e.title,e.start_date,e.city,e.category,
       EXISTS(SELECT 1 FROM follows f JOIN stall_registrations s ON s.vendor_id=f.vendor_id WHERE f.customer_id=? AND s.event_id=e.id AND s.status='APPROVED') AS following
       FROM events e WHERE ${liveSql}
+      AND (?!='VENDOR' OR (${openBoothSql}))
       AND NOT EXISTS (SELECT 1 FROM stall_registrations r WHERE r.event_id=e.id AND r.vendor_id=?)
-      ORDER BY following DESC,(e.city=?) DESC,(e.category=?) DESC,e.start_date LIMIT 4`).all(user.id,user.id,user.city,user.category_focus);
+      ORDER BY following DESC,(e.city=?) DESC,(e.category=?) DESC,e.start_date LIMIT 4`).all(user.id,user.role,user.id,user.city,user.category_focus);
     res.json({makers,saved,suggested});
   });
 }
