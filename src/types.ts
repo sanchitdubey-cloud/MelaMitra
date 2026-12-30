@@ -64,6 +64,10 @@ export interface FestivalEvent {
   teardown_time?: string;
   deadline?: string;
   organizer_review?: string;
+  previous_event_id?: number;
+  returning_vendors?: number;
+  invited?: number;
+  invited_applied?: number;
   arrivals?: number;
   id: number;
   slug: string;
@@ -99,6 +103,7 @@ export interface FestivalEvent {
 
 export interface StallRegistration {
   setup_time?: string; teardown_time?: string; event_status?: string;
+  deadline?: string;
   preferred_floor?: string;
   stage?: string;
   booths?: Booth[];

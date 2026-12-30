@@ -245,6 +245,30 @@ test('vendor suggestions track inventory and application status survives reopeni
   assert.equal(await recommended(),false);
 });
 
+test('copied editions track actual admissions, previous exhibitors and invitation take-up',async()=>{
+  const event=await create({totalStalls:2});
+  const pass=await book(event.id,'FAMILY');
+  await api('verify/'+pass.pass_code+'/checkin',org,'POST',{count:3});
+  await decision((await apply(event.id,maker)).id);
+  await decision((await apply(event.id,maker2)).id);
+  const {event:copy}=await api('events/'+event.id+'/duplicate',org,'POST',{},201);
+  const outreach=(code=200)=>api('events/'+copy.id+'/outreach',org,'POST',{kind:'returning'},code);
+  await outreach(409);
+  await edit(copy.id,{publish:true,startDate:'2099-08-22'});
+  await apply(copy.id,maker2);
+  assert.equal((await outreach()).invited,1);
+  assert.equal((await outreach()).invited,0);
+  await decision((await apply(copy.id,maker)).id);
+  const editions=(await api('organizer/overview',org)).events;
+  const latest=editions.find(e=>e.id===copy.id);
+  assert.equal(latest.previous_event_id,event.id);
+  assert.equal(latest.returning_vendors,1);
+  assert.equal(latest.invited_applied,1);
+  assert.equal(latest.invited,1);
+  assert.equal(latest.arrivals,0);
+  assert.equal(editions.find(e=>e.id===event.id).arrivals,3);
+});
+
 test('a transient mail failure retries the same delivery without duplicating the inbox',async()=>{
   const {sendNotification,flushNotifications}=await import('../server/notify.js');
   process.env.BREVO_API_KEY='unused-in-this-test';

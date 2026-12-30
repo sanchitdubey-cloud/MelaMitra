@@ -85,9 +85,20 @@ export function operationsRoutes(app,{requireAuth:auth,requireRole:role,requireA
     const e=db.prepare('SELECT * FROM events WHERE id=? AND organizer_id=?').get(req.params.id,req.user.id);
     if(!e || !accepting(e)) return res.status(409).json({error:'Select a published, active festival.'});
     const {kind,emails=[],message}=req.body;
-    if(kind==='invite' && Array.isArray(emails)){
+    if(kind==='invite' || kind==='returning'){
+      if(e.inventory_review || (e.deadline && e.deadline < today())) {
+        return res.status(409).json({error:'Reopen applications before inviting vendors.'});
+      }
+      const targets = kind==='returning' ? db.prepare(`SELECT u.email FROM users u
+        JOIN stall_registrations s ON s.vendor_id=u.id
+        JOIN events prior ON prior.id=s.event_id
+        WHERE prior.id=? AND prior.organizer_id=? AND s.status='APPROVED' AND u.active=1
+        AND NOT EXISTS (SELECT 1 FROM stall_registrations r WHERE r.event_id=? AND r.vendor_id=s.vendor_id)
+        AND NOT EXISTS (SELECT 1 FROM invitations i WHERE i.event_id=? AND i.vendor_id=s.vendor_id)
+        ORDER BY s.id LIMIT 100`).all(e.previous_event_id,req.user.id,e.id,e.id).map(row=>row.email) : emails;
+      if(!Array.isArray(targets) || targets.length>100) return res.status(400).json({error:'Invite up to 100 vendors per batch.'});
       let invited=0;
-      for(const email of new Set(emails.slice(0,100))){
+      for(const email of new Set(targets)){
         const u=db.prepare("SELECT * FROM users WHERE role='VENDOR' AND active=1 AND email=?").get(String(email).trim().toLowerCase());
         if(!u || !db.prepare('INSERT OR IGNORE INTO invitations VALUES(?,?)').run(u.id,e.id).changes) continue;
         invited++;

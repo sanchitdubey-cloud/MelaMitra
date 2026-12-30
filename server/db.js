@@ -330,6 +330,7 @@ export function initDatabase() {
   safeAddColumn('events', 'inventory_review', "INTEGER NOT NULL DEFAULT 0");
   safeAddColumn('notifications', 'attempts', "INTEGER NOT NULL DEFAULT 0");
   safeAddColumn('notifications', 'retry_at', "TEXT");
+  safeAddColumn('events', 'previous_event_id', "INTEGER REFERENCES events(id) ON DELETE SET NULL");
   // Performance indexes for foreign keys and hot filters
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);

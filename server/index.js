@@ -642,7 +642,7 @@ app.post('/api/v1/events/:id/duplicate', requireAuth, requireRole('ORGANIZER'), 
   db.prepare(`UPDATE booths AS dest SET (size,power,blocked)=(SELECT size,power,blocked FROM booths src
       WHERE src.event_id=? AND src.floor_id=dest.floor_id AND src.position=dest.position)
       WHERE dest.event_id=? AND EXISTS (SELECT 1 FROM booths src WHERE src.event_id=? AND src.floor_id=dest.floor_id AND src.position=dest.position)`).run(ev.id,info.lastInsertRowid,ev.id);
-  db.prepare('UPDATE events SET latitude=?,longitude=?,category_cap=? WHERE id=?').run(ev.latitude,ev.longitude,ev.category_cap,info.lastInsertRowid);
+  db.prepare('UPDATE events SET latitude=?,longitude=?,category_cap=?,previous_event_id=? WHERE id=?').run(ev.latitude,ev.longitude,ev.category_cap,ev.id,info.lastInsertRowid);
   return db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
   });
   res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
@@ -691,7 +691,7 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
 app.get('/api/v1/stalls/mine', requireAuth, requireRole('VENDOR', 'ORGANIZER'), (req, res) => {
   if (req.user.role === 'VENDOR') {
     const stalls = db.prepare(`
-      SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.setup_time, e.teardown_time, e.status AS event_status, e.image_url, e.total_stalls, e.layout_json
+      SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.setup_time, e.teardown_time, e.deadline, e.status AS event_status, e.image_url, e.total_stalls, e.layout_json
       FROM stall_registrations s JOIN events e ON e.id = s.event_id
       WHERE s.vendor_id = ? ORDER BY s.created_at DESC
     `).all(req.user.id).map((s) => ({ ...s, booths: booths(s.event_id), layout: parseLayout(s.layout_json, s.total_stalls) }));
@@ -827,6 +827,12 @@ app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER'), (re
     SELECT e.*,
       (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS approved_stalls,
       (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'PENDING') AS pending_stalls,
+      (SELECT count(*) FROM stall_registrations prior JOIN stall_registrations current
+        ON current.vendor_id=prior.vendor_id AND current.event_id=e.id AND current.status='APPROVED'
+        WHERE prior.event_id=e.previous_event_id AND prior.status='APPROVED') AS returning_vendors,
+      (SELECT count(*) FROM invitations i WHERE i.event_id=e.id) AS invited,
+      (SELECT count(*) FROM invitations i JOIN stall_registrations s
+        ON s.event_id=i.event_id AND s.vendor_id=i.vendor_id WHERE i.event_id=e.id) AS invited_applied,
       (SELECT coalesce(sum(admitted),0) FROM passes p WHERE p.event_id=e.id) AS arrivals,
       (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS passes_issued,
       (SELECT COALESCE(SUM(p.amount_paid), 0) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS pass_revenue
@@ -835,7 +841,7 @@ app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER'), (re
 
   const events = rawEvents.map((ev) => ({ ...ev, layout: parseLayout(ev.layout_json, ev.total_stalls), booths: booths(ev.id) }));
   const stalls = db.prepare(`
-    SELECT s.*, e.title AS event_title, u.full_name AS vendor_name, u.email AS vendor_email, u.phone AS vendor_phone, u.gst_or_udyam
+    SELECT s.*, e.title AS event_title, e.status AS event_status, e.setup_time, e.teardown_time, e.deadline, u.full_name AS vendor_name, u.email AS vendor_email, u.phone AS vendor_phone, u.gst_or_udyam
     FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id
     WHERE e.organizer_id = ? ORDER BY s.created_at DESC
   `).all(req.user.id);
