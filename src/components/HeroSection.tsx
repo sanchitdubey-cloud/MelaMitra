@@ -213,7 +213,7 @@ export function HeroSection({
             </button>
           </motion.div>
 
-          {/* Animated Stats Bar */}
+          {settings?.show_stats!=='false' &&
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
@@ -236,7 +236,7 @@ export function HeroSection({
                 </div>
               </div>
             ))}
-          </motion.div>
+          </motion.div>}
         </motion.div>
       </section>
 
@@ -313,7 +313,7 @@ export function HeroSection({
         </div>
       </section>
 
-      {/* ---------------- FEATURED FESTIVALS ---------------- */}
+      {settings?.show_featured!=='false' && featuredEvents.length>0 &&
       <section className="py-20 px-6 bg-[#F2E8D5]/65 border-t border-[#D4A037]/20">
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
@@ -385,7 +385,7 @@ export function HeroSection({
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* ---------------- MAKE IN INDIA BANNER ---------------- */}
       <section className="relative overflow-hidden bg-royal-night py-20 px-6 text-center text-[#FBF6EC]">

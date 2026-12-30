@@ -23,6 +23,11 @@ export const ALL_ADMIN_PERMISSIONS = [
 
 export const DEFAULT_SITE_SETTINGS = {
   brand_name: 'MelaMitra',
+  moderate_events: 'false',
+  announcement: '',
+  show_featured: 'true',
+  show_stats: 'true',
+  categories: 'Handloom & Textiles,Pottery & Decor,Spices & Wellness,Eco & Bamboo,Jewellery & Art,Multi-Craft Festival',
   hero_badge: 'MAKE IN INDIA · SWADESHI BRAND FESTIVAL',
   hero_title: 'Open the Gate to India’s Finest Makers',
   hero_subtitle: 'Where small businesses, master artisans, event organizers, and curious shoppers unite inside living heritage courtyards.',
@@ -317,6 +322,11 @@ export function initDatabase() {
   safeAddColumn('events', 'latitude', "REAL");
   safeAddColumn('events', 'longitude', "REAL");
   safeAddColumn('users', 'review_state', "TEXT NOT NULL DEFAULT 'UNREVIEWED'");
+  safeAddColumn('events', 'publish_at', "TEXT");
+  safeAddColumn('events', 'setup_time', "TEXT");
+  safeAddColumn('events', 'teardown_time', "TEXT");
+  safeAddColumn('events', 'deadline', "TEXT");
+  safeAddColumn('notifications', 'read_at', "TEXT");
   // Performance indexes for foreign keys and hot filters
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);

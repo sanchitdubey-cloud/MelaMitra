@@ -24,6 +24,7 @@ export interface EventLayout {
 }
 
 export interface User {
+  review_state?: string;
   id: number;
   full_name: string;
   email: string;
@@ -55,7 +56,13 @@ export interface FestivalEvent {
   longitude?: number|null;
   category_cap?: number;
   booths?: Booth[];
-  visibility: 'DRAFT' | 'PUBLIC' | 'ARCHIVED';
+  visibility: 'DRAFT' | 'REVIEW' | 'SCHEDULED' | 'PUBLIC' | 'ARCHIVED';
+  publish_at?: string;
+  setup_time?: string;
+  teardown_time?: string;
+  deadline?: string;
+  organizer_review?: string;
+  arrivals?: number;
   id: number;
   slug: string;
   title: string;
@@ -89,6 +96,7 @@ export interface FestivalEvent {
 }
 
 export interface StallRegistration {
+  setup_time?: string; teardown_time?: string; event_status?: string;
   preferred_floor?: string;
   stage?: string;
   booths?: Booth[];
@@ -156,6 +164,7 @@ export interface FestivalPass {
 }
 
 export interface NotificationItem {
+  read_at?: string;
   id: number;
   recipient_email: string;
   recipient_name: string;

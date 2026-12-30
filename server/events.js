@@ -29,11 +29,11 @@ export function checkTransition(ev, status, visibility, start, end) {
   if (ev.visibility === 'ARCHIVED') return 'Archived events are read only.';
   if (!checkDates(start, end)) return 'Please choose valid start and end dates in order.';
   if (ev.status === 'CANCELLED' && status !== 'CANCELLED') return 'Duplicate a cancelled event to start again.';
-  if (visibility === 'PUBLIC' && ev.visibility === 'DRAFT') {
+  if (visibility !== 'DRAFT' && ev.visibility === 'DRAFT') {
     if (end < today() || !['OPEN','UPCOMING'].includes(status)) return 'Publish with a current or future schedule.';
     if (ev.copied_start === start) return 'Choose a new start date for this edition.';
   }
-  if (visibility !== ev.visibility && !(ev.visibility === 'DRAFT' && visibility === 'PUBLIC')) {
+  if (visibility !== ev.visibility && ev.visibility !== 'DRAFT' && !(['REVIEW','SCHEDULED'].includes(ev.visibility) && visibility==='DRAFT')) {
     return 'Published events can only be cancelled or archived.';
   }
 }

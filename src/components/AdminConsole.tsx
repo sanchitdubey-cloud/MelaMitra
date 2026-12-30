@@ -10,7 +10,9 @@ import type {
   FestivalPass, NotificationItem, SiteSettings, StallRegistration, User,
 } from '../types';
 
+import { Operations } from './Operations';
 type AdminTab =
+  | 'operations'
   | 'dashboard'
   | 'banners'
   | 'events'
@@ -172,6 +174,7 @@ export function AdminConsole({
 
   const TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+    { id:'operations',label:'Operations',icon:ClipboardList },
     { id: 'banners', label: 'Banners & Photos', icon: ImageIcon },
     { id: 'events', label: 'Events', icon: Calendar },
     { id: 'users', label: 'Users', icon: Users },
@@ -350,6 +353,7 @@ export function AdminConsole({
 
       {/* Main Content */}
       <main className="flex-1 p-5 sm:p-8 overflow-y-auto">
+        {tab==='operations' && <Operations events={events} users={users} manager={user} reload={loadOverview} toast={onToast}/>}
         {tab === 'dashboard' && (
           <div className="space-y-6">
             <h1 className="font-display text-3xl text-[#171933]">Admin Dashboard</h1>
@@ -531,6 +535,14 @@ export function AdminConsole({
               <button type="button" onClick={handleResetSettings} className="inline-flex items-center gap-1.5 rounded-full border border-[#171933]/20 px-4 py-1.5 text-xs font-bold"><RotateCcw className="h-3.5 w-3.5" /> Reset Defaults</button>
             </div>
 
+            <div className="grid gap-3 text-sm">
+              {(['moderate_events','show_featured','show_stats'] as const).map((k,i)=>
+                <label key={k}><input type="checkbox" checked={settings[k]==='true'} onChange={e=>setSettings({...settings,[k]:String(e.target.checked)})}/> {['Review events before publication','Show featured festivals','Show homepage statistics'][i]}</label>)}
+              <label>Platform announcement<input className="w-full rounded-xl border p-3" value={settings.announcement||''} onChange={e=>setSettings({...settings,announcement:e.target.value})}/></label>
+              <label>Categories, separated by commas. Use “Craft / Subcategory” for a speciality.
+                <textarea className="w-full rounded-xl border p-3" value={settings.categories||''} onChange={e=>setSettings({...settings,categories:e.target.value})}/>
+              </label>
+            </div>
             {/* Key Vendor Visibility Control */}
             <label className="flex items-center justify-between rounded-2xl bg-[#FFF8E7] border-2 border-[#D4A037] p-4 cursor-pointer">
               <div>

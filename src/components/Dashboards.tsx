@@ -90,24 +90,24 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
 
   const loadData = async () => {
     try {
-      const notifRes = await apiFetch<{ notifications: NotificationItem[] }>('/api/v1/notifications/mine');
+      const notifRes = await apiFetch<{ notifications: NotificationItem[]; unread:number }>('/api/v1/notifications/mine');
       setNotifications(notifRes.notifications);
-      const nCount = notifRes.notifications?.length || 0;
+      const nCount = notifRes.unread;
 
       if (user.role === 'CUSTOMER') {
         const passRes = await apiFetch<{ passes: FestivalPass[] }>('/api/v1/passes/mine');
         setPasses(passRes.passes);
-        onCountsChange?.(passRes.passes?.length || 0, nCount);
+        onCountsChange?.(passRes.passes.filter(p=>p.status==='ACTIVE').length, nCount);
       } else if (user.role === 'VENDOR') {
         const stallRes = await apiFetch<{ stalls: StallRegistration[] }>('/api/v1/stalls/mine');
         setStalls(stallRes.stalls);
-        onCountsChange?.(stallRes.stalls?.length || 0, nCount);
+        onCountsChange?.(stallRes.stalls.filter(s=>['PENDING','APPROVED'].includes(s.status)).length, nCount);
       } else if (user.role === 'ORGANIZER') {
         const orgRes = await apiFetch('/api/v1/organizer/overview');
         setEvents(orgRes.events);
         setStalls(orgRes.stalls);
         setPasses(orgRes.passes);
-        onCountsChange?.(orgRes.events?.length || 0, nCount);
+        onCountsChange?.(orgRes.events.filter((e:FestivalEvent)=>e.visibility!=='ARCHIVED').length, nCount);
       }
     } catch (err: any) {
       onToast(err.message, 'error');
@@ -202,6 +202,8 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
           city: editCity,
           state: editState,
           latitude: editingEvent.latitude, longitude: editingEvent.longitude,
+          publishAt: editingEvent.publish_at || null, setup_time: editingEvent.setup_time,
+          teardown_time: editingEvent.teardown_time, deadline: editingEvent.deadline,
           categoryCap: editingEvent.category_cap,
           totalStalls: totalEditStalls,
           stallFee: Number(editFee),
@@ -255,6 +257,16 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
     setRejectReason('');
   };
 
+  const outreach=async (id:number,kind:string)=>{
+    const message=prompt(kind==='invite'?'Registered vendor emails, separated by commas':'Message for all participants');
+    if(!message?.trim())return;
+    try{
+      const d=await apiFetch('/api/v1/events/'+id+'/outreach',{method:'POST',body:JSON.stringify({kind,message,emails:message.split(',')})});
+      onToast(kind==='invite'?d.invited+' new invitations':'Update sent');
+    }catch(e:any){onToast(e.message,'error');}
+  };
+  const [catalog,setCatalog]=useState<string[]>([]);
+  useEffect(()=>{apiFetch('/api/v1/settings').then(d=>setCatalog(d.settings.categories?.split(',').map((x:string)=>x.trim()).filter(Boolean)||[])).catch(()=>{});},[]);
   const staff = async (id:number,remove:boolean) => {
     const email = prompt('Email of another registered organizer for gate duty');
     if (!email) return;
@@ -297,7 +309,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
   };
 
   const chartData = events.map((ev) => ({
-    name: ev.city,
+    name: ev.title,
     stalls: ev.approved_stalls ?? 0,
     passes: ev.passes_issued ?? 0,
   }));
@@ -355,8 +367,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
               <input required value={evForm.title} onChange={(e) => setEvForm({ ...evForm, title: e.target.value })} placeholder="Festival Title *" className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
               <input value={evForm.tagline} onChange={(e) => setEvForm({ ...evForm, tagline: e.target.value })} placeholder="Short Tagline" className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
               <select value={evForm.category} onChange={(e) => setEvForm({ ...evForm, category: e.target.value })} className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm">
-                <option>Handloom & Textiles</option><option>Pottery & Decor</option><option>Spices & Wellness</option>
-                <option>Eco & Bamboo</option><option>Jewellery & Art</option><option>Multi-Craft Festival</option>
+                {Array.from(new Set([...catalog,evForm.category])).map(c=><option key={c}>{c}</option>)}
               </select>
               <input required value={evForm.venue} onChange={(e) => setEvForm({ ...evForm, venue: e.target.value })} placeholder="Venue Name *" className="rounded-xl border border-[#D4A037]/40 px-4 py-2.5 text-sm" />
               <div className="sm:col-span-2">
@@ -411,14 +422,25 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                   {events.map((ev) => (
                     <div key={ev.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#D4A037]/25 bg-[#FBF6EC] p-4">
                       <div>
+                        {ev.visibility==='PUBLIC' && <div className="mb-2 flex flex-wrap gap-3 text-xs font-bold text-emerald-800">
+                          <button onClick={()=>outreach(ev.id,'invite')}>Invite vendors</button>
+                          <button onClick={()=>outreach(ev.id,'notice')}>Announce</button>
+                          <button onClick={()=>outreach(ev.id,'urgent')} className="text-red-800">Urgent update</button>
+                        </div>}
                         <div className="font-bold text-[#171933]">{ev.title}</div>
                         <div className="text-xs text-[#171933]/65">
-                          {ev.visibility} · {ev.status} · {ev.start_date} · {ev.city}, {ev.state} · Floors: <strong>{ev.layout?.floors?.length || 1}</strong> · Stalls: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong>
+                          {ev.visibility} · {ev.status} · {ev.start_date} · {ev.city}, {ev.state} · Floors: <strong>{ev.layout?.floors?.length || 1}</strong> · Stalls: <strong>{ev.approved_stalls || 0}/{ev.total_stalls}</strong> · Passes: <strong>{ev.passes_issued || 0}</strong> · Admitted: <strong>{ev.arrivals || 0}</strong>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1.5 self-start sm:self-center">
                         <button
-                          disabled={ev.visibility === 'ARCHIVED'} onClick={() => openEditor(ev)}
+                          disabled={ev.visibility === 'ARCHIVED'} onClick={async() => {
+                            if(['SCHEDULED','REVIEW'].includes(ev.visibility)){
+                              if(!confirm('Withdraw this edition to drafts to make changes?'))return;
+                              try {await apiFetch('/api/v1/events/'+ev.id,{method:'PUT',body:JSON.stringify({withdraw:true})});await loadData();openEditor({...ev,visibility:'DRAFT'});}
+                              catch(e:any){onToast(e.message,'error');}
+                            } else openEditor(ev);
+                          }}
                           className="inline-flex items-center gap-1.5 rounded-full bg-[#171933] px-4 py-2 text-xs font-bold text-[#F4D06F] hover:bg-[#E85D04] hover:text-white transition"
                         >
                           <Edit3 className="h-3.5 w-3.5" /> Edit
@@ -487,6 +509,17 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                     <input className="ml-2 w-32 rounded-xl border p-2" type="number" step="any" min={k==='latitude'?-90:-180} max={k==='latitude'?90:180} value={editingEvent[k]??''} onChange={e=>setEditingEvent({...editingEvent,[k]:e.target.value===''?null:Number(e.target.value)})}/>
                   </label>)}
                   <button type="button" className="font-bold text-emerald-800" onClick={()=>navigator.geolocation.getCurrentPosition(p=>setEditingEvent({...editingEvent,latitude:p.coords.latitude,longitude:p.coords.longitude}),()=>onToast('Location unavailable. Enter venue coordinates.','error'))}>Use my location for this venue</button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(['setup_time','teardown_time','deadline'] as const).map(k=><label key={k} className="text-xs font-bold">
+                    {k==='deadline'?'Application deadline':k==='setup_time'?'Vendor setup (IST)':'Dismantling (IST)'}
+                    <input className="block w-full rounded-xl border p-2" type={k==='deadline'?'date':'datetime-local'} value={editingEvent[k] || ''} onChange={e=>setEditingEvent({...editingEvent,[k]:e.target.value})}/>
+                  </label>)}
+                  {editingEvent.visibility==='DRAFT' && <label className="text-xs font-bold">Publish at (optional, local time)
+                    <input type="datetime-local" className="block w-full rounded-xl border p-2"
+                      defaultValue={editingEvent.publish_at?new Date(Date.parse(editingEvent.publish_at)-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):''}
+                      onChange={e=>setEditingEvent({...editingEvent,publish_at:e.target.value?new Date(e.target.value).toISOString():''})}/>
+                  </label>}
                 </div>
                 {/* Banner Photo Editor */}
                 <div className="space-y-2">
@@ -652,6 +685,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                         <summary className="cursor-pointer font-bold text-[#0D7A5F]">Application details</summary>
                         <a href={'/makers/'+s.vendor_id} target="_blank" rel="noreferrer" className="underline">Maker portfolio ↗</a>
                         <p>{s.category} · {s.space_size} · {s.needs_power?'Power needed':'No power needed'}</p>
+                        <p>{s.event_status} · Setup {s.setup_time || 'TBC'} · Dismantle {s.teardown_time || 'TBC'}</p>
                         <p>Floor preference · {s.preferred_floor || 'Any'}</p>
                         <p className="whitespace-pre-wrap break-words">{s.description}</p>
                         <p>{s.vendor_name} {s.vendor_phone}</p>
@@ -823,20 +857,31 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
           </div>
         )}
 
+        <button className="rounded-xl border bg-white px-4 py-2 text-sm font-bold" onClick={async()=>{
+          const message=prompt('Describe the issue, including the festival or vendor name');
+          if(!message)return;
+          try{const r=await apiFetch('/api/v1/support',{method:'POST',body:JSON.stringify({message})});onToast('Support ticket #'+r.number+' opened');}
+          catch(e:any){onToast(e.message,'error');}
+        }}>Report an issue</button>
         {/* Notification Inbox */}
         <div ref={notifSectionRef} className="scroll-mt-24 rounded-3xl border border-[#D4A037]/25 bg-white p-6 shadow-md print:hidden">
           <div className="flex items-center gap-2 mb-4">
             <Bell className="h-5 w-5 text-[#E85D04]" />
             <h3 className="font-serif-editorial text-xl font-bold">My Notifications</h3>
+            <button className="text-xs font-bold text-emerald-800" onClick={async()=>{
+              if(!notifications.length)return;
+              try{await apiFetch('/api/v1/notifications/read',{method:'POST',body:JSON.stringify({through:notifications[0].id})});loadData();}
+              catch(e:any){onToast(e.message,'error');}
+            }}>Mark all read</button>
           </div>
           <div className="space-y-2.5 max-h-60 overflow-y-auto">
             {notifications.map((n) => (
               <div key={n.id} className="rounded-xl bg-[#FBF6EC] border border-[#D4A037]/20 p-3.5 text-xs">
                 <div className="flex justify-between gap-2 font-bold">
-                  <span>{n.subject}</span>
+                  <span>{!n.read_at && '● '}{n.subject}</span>
                   <span className="font-mono-code text-[10px] text-[#0D7A5F] shrink-0">{n.channel}</span>
                 </div>
-                <p className="text-[#171933]/70 mt-1">{n.body}</p>
+                <p className="text-[#171933]/70 mt-1">{n.body.split(/(\/events\/[a-z0-9-]+)/i).map((x,i)=>i%2?<a key={i} className="underline" href={x}>{x}</a>:x)}</p>
               </div>
             ))}
             {notifications.length === 0 && <p className="text-xs text-[#171933]/55">No notifications yet.</p>}

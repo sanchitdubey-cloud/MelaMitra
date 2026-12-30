@@ -22,10 +22,12 @@ import { isBrevoConfigured, sendNotification } from './notify.js';
 import { initInventory, syncBooths, booths, changeBooth, decide, validateLayout } from './inventory.js';
 import { initAdmission, gateRoutes, inspect, admit } from './admission.js';
 import { initCommunity, communityRoutes, sendReminders } from './community.js';
+import { initOperations, operationsRoutes, releaseScheduled, releaseState } from './operations.js';
 initDatabase();
 initInventory();
 initAdmission();
 initCommunity();
+initOperations();
 transaction(() => {
   for (const e of db.prepare('SELECT * FROM events WHERE NOT EXISTS (SELECT 1 FROM booths WHERE event_id=events.id)').all()) {
     syncBooths(e.id, parseLayout(e.layout_json, e.total_stalls));
@@ -447,7 +449,7 @@ app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
   const key = req.params.idOrSlug;
   const isNum = /^\d+$/.test(key);
   const ev = db.prepare(`
-    SELECT e.*, u.full_name AS organizer_name, u.organization_name AS organizer_org, u.phone AS organizer_phone, u.email AS organizer_email,
+    SELECT e.*, u.full_name AS organizer_name, u.organization_name AS organizer_org, u.review_state AS organizer_review, u.phone AS organizer_phone, u.email AS organizer_email,
       (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS booked_stalls,
       (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS passes_issued
     FROM events e JOIN users u ON u.id = e.organizer_id
@@ -506,7 +508,7 @@ app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER'), (req, res) => 
     category.trim(), description?.trim() || '', city.trim(), state.trim(), venue.trim(),
     startDate, endDate, slots, Number(stallFee || 4500), Number(passPrice || 199),
     imageUrl || '/images/event-textiles.jpg', heritageTheme?.trim() || 'Swadeshi Heritage',
-    layoutJson, req.user.id, req.body.draft ? 'DRAFT' : 'PUBLIC'
+    layoutJson, req.user.id, req.body.draft ? 'DRAFT' : releaseState()
   );
   syncBooths(info.lastInsertRowid, JSON.parse(layoutJson));
   const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
@@ -543,7 +545,14 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
   const nextLayoutJson = nextLayout ? JSON.stringify(nextLayout) : ev.layout_json;
   const nextStatus = ['OPEN', 'UPCOMING', 'COMPLETED', 'CANCELLED'].includes(status) ? status : ev.status;
 
-  const visibility = req.body.publish ? 'PUBLIC' : ev.visibility;
+  const schedule=req.body.publishAt || null;
+  if (schedule && (!Number.isFinite(Date.parse(schedule)) || new Date(schedule).toISOString() !== schedule ||
+    new Date(Date.parse(schedule)+330*60000).toISOString().slice(0,10) > (endDate || ev.end_date))) {
+    return res.status(400).json({error:'Choose a publication time before the festival ends.'});
+  }
+  if (['REVIEW','SCHEDULED'].includes(ev.visibility) && !req.body.withdraw) return res.status(409).json({error:'Withdraw to drafts before editing.'});
+  const visibility = req.body.withdraw && ['REVIEW','SCHEDULED'].includes(ev.visibility) ? 'DRAFT' :
+    req.body.publish && ev.visibility==='DRAFT' ? releaseState(schedule) : ev.visibility;
   const problem = checkTransition(ev, nextStatus, visibility, startDate || ev.start_date, endDate || ev.end_date);
   if (problem) return res.status(409).json({ error: problem });
   const updated = transaction(() => {
@@ -564,6 +573,8 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
     imageUrl?.trim() || ev.image_url, visibility, req.body.category?.trim() || ev.category, ev.id
   );
 
+    db.prepare('UPDATE events SET publish_at=?,setup_time=?,teardown_time=?,deadline=? WHERE id=?')
+      .run(schedule,req.body.setup_time??ev.setup_time,req.body.teardown_time??ev.teardown_time,req.body.deadline??ev.deadline,ev.id);
     if (nextLayout?.entryGate?.trim()) db.prepare("UPDATE passes SET entry_gate=? WHERE event_id=? AND status='ACTIVE'").run(nextLayout.entryGate,ev.id);
     if ('latitude' in req.body && 'longitude' in req.body) {
       const {latitude,longitude}=req.body;
@@ -619,6 +630,7 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
   if (!accepting(event)) {
     return res.status(400).json({ error: 'This event is no longer accepting stall registrations.' });
   }
+  if (event.deadline && event.deadline<today()) return res.status(409).json({error:'The exhibitor deadline has passed.'});
   const waitlist = event.approved_count >= event.total_stalls || !booths(event.id).some(b=>!b.blocked && !b.registration_id);
   if (!stallName?.trim()) return res.status(400).json({ error: 'Stall / brand name is required.' });
   if (db.prepare('SELECT id FROM stall_registrations WHERE event_id = ? AND vendor_id = ?').get(event.id, req.user.id)) {
@@ -648,7 +660,7 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
 app.get('/api/v1/stalls/mine', requireAuth, requireRole('VENDOR', 'ORGANIZER'), (req, res) => {
   if (req.user.role === 'VENDOR') {
     const stalls = db.prepare(`
-      SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.image_url, e.total_stalls, e.layout_json
+      SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.setup_time, e.teardown_time, e.status AS event_status, e.image_url, e.total_stalls, e.layout_json
       FROM stall_registrations s JOIN events e ON e.id = s.event_id
       WHERE s.vendor_id = ? ORDER BY s.created_at DESC
     `).all(req.user.id).map((s) => ({ ...s, booths: booths(s.event_id), layout: parseLayout(s.layout_json, s.total_stalls) }));
@@ -784,6 +796,7 @@ app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER'), (re
     SELECT e.*,
       (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'APPROVED') AS approved_stalls,
       (SELECT COUNT(*) FROM stall_registrations s WHERE s.event_id = e.id AND s.status = 'PENDING') AS pending_stalls,
+      (SELECT coalesce(sum(admitted),0) FROM passes p WHERE p.event_id=e.id) AS arrivals,
       (SELECT COUNT(*) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS passes_issued,
       (SELECT COALESCE(SUM(p.amount_paid), 0) FROM passes p WHERE p.event_id = e.id AND p.status = 'ACTIVE') AS pass_revenue
     FROM events e WHERE e.organizer_id = ? ORDER BY e.created_at DESC
@@ -807,8 +820,9 @@ app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER'), (re
 app.get('/api/v1/notifications/mine', requireAuth, (req, res) => {
   const rows = req.user.role === 'ADMIN'
     ? db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 40').all()
-    : db.prepare('SELECT * FROM notifications WHERE recipient_email = ? ORDER BY id DESC LIMIT 20').all(req.user.email);
-  res.json({ notifications: rows });
+    : db.prepare('SELECT * FROM notifications WHERE recipient_email = ? ORDER BY id DESC LIMIT 100').all(req.user.email);
+  const unread=db.prepare('SELECT count(*) n FROM notifications WHERE recipient_email=? AND read_at IS NULL').get(req.user.email).n;
+  res.json({ notifications: rows, unread });
 });
 
 // ---------- CSV Exports (Role-scoped!) ----------
@@ -846,7 +860,7 @@ app.get('/api/v1/export/:type', requireAuth, requireRole('ORGANIZER', 'ADMIN'), 
 // COMPLETE ADMIN CONSOLE API (Replicated from vm_vendorMart AdminController)
 // =========================================================================
 app.get('/api/v1/admin/overview', requireAuth, requireRole('ADMIN'), (req, res) => {
-  const users = db.prepare('SELECT id, full_name, email, role, active, admin_access_level, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, created_at FROM users ORDER BY id DESC').all()
+  const users = db.prepare('SELECT id, full_name, email, role, active, review_state, admin_access_level, phone, city, state, organization_name, business_name, gst_or_udyam, category_focus, created_at FROM users ORDER BY id DESC').all()
     .map((u) => ({ ...u, permissions: getUserPermissions(u) }));
   const events = db.prepare(`
     SELECT e.*, u.full_name AS organizer_name,
@@ -954,6 +968,7 @@ app.delete('/api/v1/admin/users/:id', requireAuth, requireAdminPerm('MANAGE_USER
   if (db.prepare('SELECT 1 FROM events WHERE organizer_id=? UNION SELECT 1 FROM passes WHERE customer_id=? UNION SELECT 1 FROM stall_registrations WHERE vendor_id=?').get(target.id, target.id, target.id)) {
     return res.status(409).json({ error: 'This account has festival history. Disable it instead.' });
   }
+  if (db.prepare('SELECT 1 FROM support_requests WHERE user_id=?').get(target.id)) return res.status(409).json({error:'Disable accounts with support history instead.'});
   db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
   logAudit(req.user, 'DELETE_USER', 'USER', target.id, `Deleted user ${target.email}`);
   res.json({ ok: true });
@@ -1040,6 +1055,8 @@ app.use((error, _req, res, next) => {
 
 communityRoutes(app,{requireAuth, requireRole, optionalAuth});
 
+operationsRoutes(app, {requireAuth,requireRole,requireAdminPerm});
+
 // Serve built frontend in production
 const distDir = path.resolve(process.cwd(), 'dist');
 app.get('/favicon.ico', (_req, res) => {
@@ -1054,6 +1071,8 @@ if (fs.existsSync(distDir)) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) app.listen(PORT, () => {
+  releaseScheduled();
+  setInterval(releaseScheduled, 60_000).unref();
   sendReminders();
   setInterval(sendReminders, 30 * 60_000).unref();
   console.log(`🪔 MelaMitra API server running at http://localhost:${PORT} (Email: ${isBrevoConfigured() ? 'Brevo HTTPS API' : 'In-App Log'})`);

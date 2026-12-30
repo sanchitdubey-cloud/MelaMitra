@@ -47,6 +47,8 @@ export function EventsExplorer({
   }
   const closeEvent=()=>{setActiveEvent(null);go('/events');};
   const openEvent=(event:FestivalEvent)=>go('/events/'+event.slug);
+  const [catalog,setCatalog]=useState<string[]>([]);
+  useEffect(()=>{apiFetch('/api/v1/settings').then(d=>setCatalog(d.settings.categories?.split(',').map((c:string)=>c.trim()).filter(Boolean)||[])).catch(()=>{});},[]);
   const [events, setEvents] = useState<FestivalEvent[]>([]);
   const [states, setStates] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -399,6 +401,8 @@ export function EventsExplorer({
                     onToast(saved?'Saved. We’ll remind you the day before.':'Removed from saved events.');
                   } catch(e:any){onToast(e.message,'error');}
                 }}>{activeEvent.saved?'★ Saved · Remove':'☆ Save & remind me'}</button>}
+                <span>{activeEvent.organizer_org || activeEvent.organizer_name} {activeEvent.organizer_review==='VERIFIED' && '· Profile reviewed'}</span>
+                {activeEvent.deadline && <span>Exhibitor deadline · {activeEvent.deadline}</span>}
                 {activeEvent.accepting && !user && <button onClick={()=>signIn('stall')}>{t('Exhibit here','स्टॉल लगाएँ')}</button>}
                 {!activeEvent.accepting && <strong className="text-red-700">{activeEvent.status==='CANCELLED'?'Festival cancelled':'Registration closed'}</strong>}
               </div>
@@ -580,11 +584,7 @@ export function EventsExplorer({
                     <div className="grid sm:grid-cols-2 gap-3">
                       <input required value={stallName} onChange={(e) => setStallName(e.target.value)} placeholder="Shop / Brand Name *" className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm" />
                       <select value={stallCat} onChange={(e) => setStallCat(e.target.value)} className="rounded-xl border border-[#D4A037]/35 bg-white px-4 py-2.5 text-sm">
-                        <option>Handloom & Textiles</option>
-                        <option>Pottery & Decor</option>
-                        <option>Spices & Wellness</option>
-                        <option>Eco & Bamboo</option>
-                        <option>Jewellery & Art</option>
+                        {Array.from(new Set([...catalog,stallCat])).map(c=><option key={c}>{c}</option>)}
                       </select>
                     </div>
                     <div className="grid sm:grid-cols-2 gap-3">

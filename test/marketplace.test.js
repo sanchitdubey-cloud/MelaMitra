@@ -157,3 +157,34 @@ test('maker profiles connect followers, portfolio, product search, enquiries and
   assert.ok(data.appearances.find(a=>a.id===event.id));
   assert.equal((await api('profile',maker)).enquiries.length,1);
 });
+
+test('moderated editions stay private during review and can be curated and invited to',async()=>{
+  await api('admin/settings',admin,'PUT',{moderate_events:'true'});
+  const e=await create();
+  assert.equal(e.visibility,'REVIEW');
+  await api('events/'+e.id,null,'GET',undefined,404);
+  await api('admin/publication/'+e.id,admin,'PATCH',{action:'approve'});
+  await api('admin/publication/'+e.id,admin,'PATCH',{action:'feature',featured:true});
+  assert.ok((await api('events?featured=1')).events.find(r=>r.id===e.id));
+  const invite=()=>api('events/'+e.id+'/outreach',org,'POST',{kind:'invite',emails:[maker.user.email]});
+  assert.equal((await invite()).invited,1);
+  assert.equal((await invite()).invited,0);
+  await api('admin/settings',admin,'PUT',{moderate_events:'false'});
+});
+
+test('scheduled release and support notifications',async()=>{
+  const event=await create({draft:true});
+  const publishAt=new Date(Date.now()+3600000).toISOString();
+  await edit(event.id,{publishAt,publish:true});
+  await api('events/'+event.id,null,'GET',undefined,404);
+  const {releaseScheduled}=await import('../server/operations.js');
+  db.prepare("UPDATE events SET publish_at='2000-01-01' WHERE id=?").run(event.id);
+  releaseScheduled();
+  assert.equal((await api('events/'+event.id)).event.visibility,'PUBLIC');
+  const ticket=await api('support',visitor,'POST',{message:'Venue update?'});
+  await api('admin/support/'+ticket.number,admin,'PATCH',{response:'No changes.'});
+  const inbox=await api('notifications/mine',visitor);
+  assert.ok(inbox.unread);
+  await api('notifications/read',visitor,'POST',{through:inbox.notifications[0].id});
+  assert.equal((await api('counts',visitor)).unread,0);
+});

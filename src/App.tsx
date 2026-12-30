@@ -72,27 +72,14 @@ export default function App() {
 
   const refreshCounts = (activeUser: User | null) => {
     if (!activeUser) { setNotifCount(0); setEntityCount(0); return; }
-    apiFetch<{ notifications: unknown[] }>('/api/v1/notifications/mine')
-      .then((d) => setNotifCount(d.notifications?.length || 0))
-      .catch(() => {});
-
-    if (activeUser.role === 'CUSTOMER') {
-      apiFetch<{ passes: unknown[] }>('/api/v1/passes/mine')
-        .then((d) => setEntityCount(d.passes?.length || 0))
-        .catch(() => setEntityCount(0));
-    } else if (activeUser.role === 'VENDOR') {
-      apiFetch<{ stalls: unknown[] }>('/api/v1/stalls/mine')
-        .then((d) => setEntityCount(d.stalls?.length || 0))
-        .catch(() => setEntityCount(0));
-    } else if (activeUser.role === 'ORGANIZER') {
-      apiFetch<{ events: unknown[] }>('/api/v1/organizer/overview')
-        .then((d) => setEntityCount(d.events?.length || 0))
-        .catch(() => setEntityCount(0));
-    }
+    apiFetch('/api/v1/counts').then(d=>{setNotifCount(d.unread);setEntityCount(d.items);}).catch(()=>{});
   };
 
   useEffect(() => {
     refreshCounts(user);
+    if (!user) return;
+    const timer=setInterval(()=>refreshCounts(user),30000);
+    return ()=>clearInterval(timer);
   }, [user]);
 
   useEffect(() => {
@@ -232,6 +219,7 @@ export default function App() {
               }}
             />
 
+            {settings?.announcement && <div role="status" className="mt-24 bg-[#171933] px-6 py-3 text-center text-sm font-bold text-amber-200">{settings.announcement}</div>}
             <main className="flex-1">
               <AnimatePresence mode="wait">
                 <motion.div key={view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.28 }}>
