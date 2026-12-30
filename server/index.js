@@ -19,7 +19,14 @@ import {
 } from './db.js';
 import { isBrevoConfigured, sendNotification } from './notify.js';
 
+import { initInventory, syncBooths, booths, changeBooth, decide, validateLayout } from './inventory.js';
 initDatabase();
+initInventory();
+transaction(() => {
+  for (const e of db.prepare('SELECT * FROM events WHERE NOT EXISTS (SELECT 1 FROM booths WHERE event_id=events.id)').all()) {
+    syncBooths(e.id, parseLayout(e.layout_json, e.total_stalls));
+  }
+});
 
 export const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -112,6 +119,9 @@ function generatePassCode() {
 }
 
 function parseLayout(raw, totalStalls = 40) {
+  if (totalStalls === 1 && (!raw || JSON.parse(raw || '{}')?.floors?.length !== 1)) {
+    return { cols: 1, entryGate: 'Main gate', stageLabel: 'Stage', floors: [{ id: 'F-1', name: 'Ground floor', color: '#0D7A5F', stalls: 1 }], notes: '' };
+  }
   try {
     const parsed = JSON.parse(raw || '{}');
     if (parsed && Array.isArray(parsed.floors) && parsed.floors.length > 0) return parsed;
@@ -443,7 +453,7 @@ app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
   res.json({
     event: {
       ...ev,
-      layout: parseLayout(ev.layout_json, ev.total_stalls),
+      layout: parseLayout(ev.layout_json, ev.total_stalls), booths: booths(ev.id),
       passes_issued: isVendor && !allowVendorCount ? null : ev.passes_issued,
       customer_count_hidden: isVendor && !allowVendorCount,
     },
@@ -466,8 +476,10 @@ app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER'), (req, res) => 
     return res.status(400).json({ error: 'End date cannot be earlier than start date.' });
   }
   if (!req.body.draft && endDate < today()) return res.status(400).json({ error: 'Choose current or future dates.' });
-  const slots = Math.max(1, Number(totalStalls || 40));
-  const layoutJson = JSON.stringify(layout && Array.isArray(layout.zones) ? layout : parseLayout(null, slots));
+  const incoming = layout?.floors ? layout : parseLayout(JSON.stringify(layout), Number(totalStalls ?? 40));
+  const floors = validateLayout(incoming).floors;
+  const slots = floors.reduce((n,f) => n + f.stalls,0);
+  const layoutJson = JSON.stringify(incoming);
 
   const info = db.prepare(`
     INSERT INTO events (slug, title, tagline, category, description, city, state, venue, start_date, end_date, total_stalls, stall_fee, pass_price, image_url, heritage_theme, layout_json, status, featured, organizer_id, visibility)
@@ -479,6 +491,7 @@ app.post('/api/v1/events', requireAuth, requireRole('ORGANIZER'), (req, res) => 
     imageUrl || '/images/event-textiles.jpg', heritageTheme?.trim() || 'Swadeshi Heritage',
     layoutJson, req.user.id, req.body.draft ? 'DRAFT' : 'PUBLIC'
   );
+  syncBooths(info.lastInsertRowid, JSON.parse(layoutJson));
   const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
 });
@@ -517,6 +530,9 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
   const problem = checkTransition(ev, nextStatus, visibility, startDate || ev.start_date, endDate || ev.end_date);
   if (problem) return res.status(409).json({ error: problem });
   const updated = transaction(() => {
+    if (nextLayout) syncBooths(ev.id, nextLayout);
+    else if (computedSlots !== ev.total_stalls) throw Object.assign(new Error('Resize the floors to change capacity.'), { status: 409 });
+    if (req.body.categoryCap !== undefined) db.prepare('UPDATE events SET category_cap=? WHERE id=?').run(Math.max(0, Math.trunc(Number(req.body.categoryCap))),ev.id);
   db.prepare(`
     UPDATE events SET title=?, tagline=?, venue=?, city=?, state=?, start_date=?, end_date=?,
       total_stalls=?, stall_fee=?, pass_price=?, status=?, description=?, layout_json=?, image_url=?, visibility=?, category=?
@@ -561,6 +577,7 @@ app.post('/api/v1/events/:id/duplicate', requireAuth, requireRole('ORGANIZER'), 
     ev.total_stalls, ev.stall_fee, ev.pass_price, ev.image_url,
     ev.heritage_theme, ev.layout_json, req.user.id, ev.start_date
   );
+  syncBooths(info.lastInsertRowid, parseLayout(ev.layout_json,ev.total_stalls));
   const created = db.prepare('SELECT * FROM events WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ event: { ...created, layout: parseLayout(created.layout_json, created.total_stalls) } });
 });
@@ -577,9 +594,7 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
   if (!accepting(event)) {
     return res.status(400).json({ error: 'This event is no longer accepting stall registrations.' });
   }
-  if (event.approved_count >= event.total_stalls) {
-    return res.status(400).json({ error: 'All stall slots for this event are currently full.' });
-  }
+  const waitlist = event.approved_count >= event.total_stalls || !booths(event.id).some(b=>!b.blocked && !b.registration_id);
   if (!stallName?.trim()) return res.status(400).json({ error: 'Stall / brand name is required.' });
   if (db.prepare('SELECT id FROM stall_registrations WHERE event_id = ? AND vendor_id = ?').get(event.id, req.user.id)) {
     return res.status(409).json({ error: 'You have already applied for a stall at this event.' });
@@ -590,10 +605,11 @@ app.post('/api/v1/stalls', requireAuth, requireRole('VENDOR'), async (req, res) 
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
   `).run(event.id, req.user.id, stallName.trim(), category?.trim() || req.user.category_focus || 'Handicrafts', description?.trim() || '', spaceSize || '10x10 ft', needsPower ? 1 : 0, preferredFloor?.trim() || '', event.stall_fee);
 
+  if (waitlist) db.prepare("UPDATE stall_registrations SET stage='WAITLISTED' WHERE id=?").run(info.lastInsertRowid);
   await sendNotification({
     to: req.user.email, name: req.user.full_name,
     subject: `Stall Application Received — ${event.title}`,
-    body: `Namaste ${req.user.full_name}, your stall "${stallName}" for ${event.title} is pending organizer approval.`,
+    body: `Namaste ${req.user.full_name}, your stall "${stallName}" for ${event.title} is ${waitlist ? 'on the waitlist' : 'pending organizer approval'}.`,
   });
   await sendNotification({
     to: event.org_email, name: event.org_name,
@@ -610,7 +626,7 @@ app.get('/api/v1/stalls/mine', requireAuth, requireRole('VENDOR', 'ORGANIZER'), 
       SELECT s.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.image_url, e.total_stalls, e.layout_json
       FROM stall_registrations s JOIN events e ON e.id = s.event_id
       WHERE s.vendor_id = ? ORDER BY s.created_at DESC
-    `).all(req.user.id).map((s) => ({ ...s, layout: parseLayout(s.layout_json, s.total_stalls) }));
+    `).all(req.user.id).map((s) => ({ ...s, booths: booths(s.event_id), layout: parseLayout(s.layout_json, s.total_stalls) }));
     return res.json({ stalls });
   }
   const stalls = db.prepare(`
@@ -622,44 +638,21 @@ app.get('/api/v1/stalls/mine', requireAuth, requireRole('VENDOR', 'ORGANIZER'), 
 });
 
 // Organizer approves / rejects / REVOKES stalls ONLY on their own hosted events
-app.patch('/api/v1/stalls/:id', requireAuth, requireRole('ORGANIZER'), async (req, res) => {
-  const { status, stallNumber, reason } = req.body || {};
-  if (!['APPROVED', 'REJECTED', 'REVOKED'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid stall status.' });
-  }
-  const row = db.prepare(`
-    SELECT s.*, e.title AS event_title, e.organizer_id, u.email AS vendor_email, u.full_name AS vendor_name
-    FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id
-    WHERE s.id = ?
-  `).get(Number(req.params.id));
-  if (!row) return res.status(404).json({ error: 'Stall registration not found.' });
-  if (row.organizer_id !== req.user.id) {
-    return res.status(403).json({ error: 'You can only manage stall permissions for your own hosted events.' });
-  }
-  if (row.status === 'REJECTED') {
-    return res.status(400).json({ error: 'This stall application has already been permanently rejected.' });
-  }
-  if (status === 'REJECTED' && !String(reason || '').trim()) {
-    return res.status(400).json({ error: 'Please provide a reason for rejecting this stall.' });
-  }
+app.patch('/api/v1/stalls/:id', requireAuth, requireRole('ORGANIZER'), (req, res) => {
+  res.json({ stall: decide(req.user, Number(req.params.id), req.body) });
+});
 
-  const assignedNo = status === 'APPROVED' ? (stallNumber?.trim() || row.stall_number || `H-${row.id + 10}`) : null;
-  const cleanReason = status === 'REJECTED' ? String(reason).trim() : '';
-  db.prepare('UPDATE stall_registrations SET status = ?, stall_number = ?, rejection_reason = ? WHERE id = ?').run(
-    status, assignedNo, cleanReason, row.id
-  );
+app.post('/api/v1/stalls/:id/respond', requireAuth, requireRole('VENDOR'), (req, res) => {
+  const row = db.prepare("SELECT * FROM stall_registrations WHERE id=? AND vendor_id=? AND status='PENDING'").get(req.params.id,req.user.id);
+  if (!row || !['OFFERED','NEEDS_INFO'].includes(row.stage) || !req.body.message?.trim()) return res.status(409).json({error:'No open request or missing response.'});
+  db.prepare("UPDATE stall_registrations SET stage='RESPONDED', description=description||char(10)||? WHERE id=?").run(req.body.message.trim(),row.id);
+  res.json({ok:true});
+});
 
-  await sendNotification({
-    to: row.vendor_email, name: row.vendor_name,
-    subject: `Stall ${status}: ${row.stall_name} — ${row.event_title}`,
-    body: status === 'APPROVED'
-      ? `Congratulations! Your stall "${row.stall_name}" is APPROVED for ${row.event_title}. Assigned Stall #: ${assignedNo}.`
-      : status === 'REJECTED'
-      ? `Your stall application "${row.stall_name}" for ${row.event_title} has been REJECTED.\nReason: ${cleanReason}`
-      : `Permission for "${row.stall_name}" at ${row.event_title} has been REVOKED by the organizer.`,
-  });
-
-  res.json({ stall: db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(row.id) });
+app.patch('/api/v1/events/:id/booths/:label', requireAuth, requireRole('ORGANIZER'), (req,res) => {
+  const ev = db.prepare('SELECT * FROM events WHERE id=? AND organizer_id=?').get(req.params.id, req.user.id);
+  if (!ev || ev.visibility==='ARCHIVED') return res.status(409).json({error:'Choose an editable event.'});
+  res.json({booths:changeBooth(ev.id,req.params.label,req.body)});
 });
 
 // Vendor withdraws their own PENDING stall application
@@ -734,7 +727,7 @@ app.get('/api/v1/passes/mine', requireAuth, requireRole('CUSTOMER'), async (req,
   const passes = await Promise.all(rows.map(async (p) => {
     const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${p.pass_code}`;
     const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 280, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
-    return { ...p, layout: parseLayout(p.layout_json, p.total_stalls), qrDataUrl };
+    return { ...p, booths: booths(p.event_id), layout: parseLayout(p.layout_json, p.total_stalls), qrDataUrl };
   }));
   res.json({ passes });
 });
@@ -801,7 +794,7 @@ app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER'), (re
     FROM events e WHERE e.organizer_id = ? ORDER BY e.created_at DESC
   `).all(req.user.id);
 
-  const events = rawEvents.map((ev) => ({ ...ev, layout: parseLayout(ev.layout_json, ev.total_stalls) }));
+  const events = rawEvents.map((ev) => ({ ...ev, layout: parseLayout(ev.layout_json, ev.total_stalls), booths: booths(ev.id) }));
   const stalls = db.prepare(`
     SELECT s.*, e.title AS event_title, u.full_name AS vendor_name, u.email AS vendor_email, u.phone AS vendor_phone, u.gst_or_udyam
     FROM stall_registrations s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.vendor_id
@@ -926,6 +919,7 @@ app.put('/api/v1/admin/events/:id', requireAuth, requireAdminPerm('MANAGE_EVENTS
   const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(Number(req.params.id));
   if (!ev) return res.status(404).json({ error: 'Event not found.' });
   const { title, city, state, venue, totalStalls, stallFee, passPrice, status } = req.body || {};
+  if (totalStalls !== undefined && Number(totalStalls)!==ev.total_stalls) return res.status(409).json({ error: 'Use the organizer layout editor to change capacity.' });
   const problem = checkTransition(ev, status || ev.status, ev.visibility, ev.start_date, ev.end_date);
   if (problem) return res.status(409).json({ error: problem });
   transaction(() => {
@@ -972,13 +966,7 @@ app.delete('/api/v1/admin/users/:id', requireAuth, requireAdminPerm('MANAGE_USER
 
 // Registrations (Stalls & Passes — Admin)
 app.patch('/api/v1/admin/stalls/:id', requireAuth, requireAdminPerm('MANAGE_STALLS_PASSES'), (req, res) => {
-  const { status, stallNumber } = req.body || {};
-  const row = db.prepare('SELECT * FROM stall_registrations WHERE id = ?').get(Number(req.params.id));
-  if (!row) return res.status(404).json({ error: 'Stall not found.' });
-  const no = status === 'APPROVED' ? (stallNumber?.trim() || row.stall_number || `H-${row.id + 10}`) : null;
-  db.prepare('UPDATE stall_registrations SET status = ?, stall_number = ? WHERE id = ?').run(status, no, row.id);
-  logAudit(req.user, 'UPDATE_STALL_STATUS', 'STALL', row.id, `Set stall "${row.stall_name}" -> ${status}`);
-  res.json({ ok: true });
+  res.json({ stall: decide(req.user, Number(req.params.id), req.body, true) });
 });
 
 app.patch('/api/v1/admin/passes/:id', requireAuth, requireAdminPerm('MANAGE_STALLS_PASSES'), (req, res) => {
@@ -1048,6 +1036,11 @@ app.post('/api/v1/admin/admins/promote', requireAuth, requireAdminPerm('MANAGE_A
   db.prepare('INSERT OR IGNORE INTO admin_permissions (user_id, permission) VALUES (?, ?)').run(userId, 'VIEW_OVERVIEW');
   logAudit(req.user, 'PROMOTE_TO_ADMIN', 'ADMIN', userId, `Promoted ${target.email} to Sub-Admin.`);
   res.json({ ok: true });
+});
+
+app.use((error, _req, res, next) => {
+  if (error.status === 409) return res.status(409).json({ error: error.message });
+  next(error);
 });
 
 // Serve built frontend in production

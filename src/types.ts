@@ -43,7 +43,14 @@ export interface User {
   created_at?: string;
 }
 
+export interface Booth {
+  floor_id: string; position: number; label: string; size: string; power: number; blocked: number;
+  registration_id?: number; stall_name?: string; category?: string;
+}
+
 export interface FestivalEvent {
+  category_cap?: number;
+  booths?: Booth[];
   visibility: 'DRAFT' | 'PUBLIC' | 'ARCHIVED';
   id: number;
   slug: string;
@@ -78,6 +85,9 @@ export interface FestivalEvent {
 }
 
 export interface StallRegistration {
+  preferred_floor?: string;
+  stage?: string;
+  booths?: Booth[];
   id: number;
   event_id: number;
   vendor_id: number;
@@ -108,6 +118,7 @@ export interface StallRegistration {
 }
 
 export interface FestivalPass {
+  booths?: Booth[];
   id: number;
   pass_code: string;
   event_id: number;

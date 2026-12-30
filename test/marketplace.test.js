@@ -63,3 +63,35 @@ test('cancel and archive retain history and close registration',async () => {
   assert.equal(db.prepare('SELECT status FROM passes WHERE id=?').get(pass.id).status,'CANCELLED');
   await api('events/'+event.slug,null,'GET',undefined,404);
 });
+
+const apply = async (eventId,user,props={}) => (await api('stalls',user,'POST',{
+  eventId,stallName:user.user.full_name,category:'Pottery', ...props
+},201)).stall;
+const decision = (id, status='APPROVED', body={},code=200,by=org) =>
+  api((by===admin?'admin/':'')+'stalls/'+id,by,'PATCH',{status,...body},code);
+
+test('one stall can have just one assignment across both decision paths',async()=>{
+  const event=await create();
+  assert.equal(event.layout.floors.length,1);
+  const a=await apply(event.id,maker), b=await apply(event.id,maker2);
+  const {stall}=await decision(a.id);
+  await decision(b.id,'APPROVED',{},409,admin);
+  await decision(b.id,'PENDING',{stage:'WAITLISTED'});
+  const detail=await api('events/'+event.slug);
+  assert.equal(detail.event.booths[0].label,stall.stall_number);
+  assert.equal(detail.event.booths[0].stall_name,'Neela');
+  await decision(a.id,'REVOKED');
+  assert.equal((await api('stalls/mine',maker2)).stalls.find(s=>s.id===b.id).stage,'OFFERED');
+  await decision(b.id);
+});
+
+test('floor preference, power and capacity are preserved',async()=>{
+  const floors = [{id:'G',name:'Ground',stalls:1},{id:'U',name:'Upper',stalls:1}];
+  const event=await create({ layout:{floors} });
+  const a=await apply(event.id,maker,{preferredFloor:'Upper',needsPower:true});
+  assert.equal((await decision(a.id)).stall.stall_number,'B-01');
+  await edit(event.id,{layout:{floors:floors.slice(0,1)}},409);
+  await api('events/'+event.id+'/booths/A-01',org,'PATCH',{power:false});
+  const b=await apply(event.id,maker2,{needsPower:true});
+  await decision(b.id,'APPROVED',{},409);
+});

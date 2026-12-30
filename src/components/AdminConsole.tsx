@@ -236,8 +236,10 @@ export function AdminConsole({
   };
 
   const handleStallStatus = async (id: number, status: string) => {
+    const reason = status==='REJECTED' || stalls.find(s=>s.id===id)?.status==='REJECTED' ? prompt('Decision reason for the vendor') : '';
+    if (reason === null) return;
     try {
-      await apiFetch(`/api/v1/admin/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await apiFetch(`/api/v1/admin/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
       onToast(`Stall updated -> ${status}.`, 'success');
       loadOverview();
     } catch (err: any) { onToast(err.message, 'error'); }

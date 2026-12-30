@@ -200,6 +200,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
           venue: editVenue,
           city: editCity,
           state: editState,
+          categoryCap: editingEvent.category_cap,
           totalStalls: totalEditStalls,
           stallFee: Number(editFee),
           passPrice: Number(editPassPrice),
@@ -228,10 +229,12 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
     }
   };
 
-  const handleStallDecision = async (id: number, status: 'APPROVED' | 'REJECTED' | 'REVOKED', reason?: string) => {
+  const [choices,setChoices] = useState<Record<number,string>>({});
+  const [applicationFilter,setApplicationFilter] = useState('');
+  const handleStallDecision = async (id: number, status: 'APPROVED' | 'REJECTED' | 'REVOKED' | 'PENDING', reason?: string, stage?: string) => {
     try {
-      await apiFetch(`/api/v1/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
-      onToast(`Stall permission ${status.toLowerCase()} & vendor notified!`, 'success');
+      await apiFetch(`/api/v1/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status, reason, stage, stallNumber: choices[id] }) });
+      onToast(`Decision saved · ${stage || status}`, 'success');
       loadData();
     } catch (err: any) {
       onToast(err.message, 'error');
@@ -515,6 +518,10 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                   <input value={editLayout.entryGate} onChange={(e) => setEditLayout({ ...editLayout, entryGate: e.target.value })} placeholder="Entry Gate Label" className="rounded-xl border px-3 py-2 text-sm" />
                 </div>
 
+                <label className="block text-xs font-bold">Maximum exhibitors per category · 0 for no limit
+                  <input className="ml-3 w-24 rounded-xl border p-2" type="number" min={0} value={editingEvent.category_cap || 0}
+                    onChange={e=>setEditingEvent({...editingEvent,category_cap:Number(e.target.value)})}/>
+                </label>
                 {/* Multi-Floor Editor (min 1 floor, min 1 stall per floor!) */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -583,7 +590,8 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                   />
                 </div>
 
-                <FloorLayoutView layout={editLayout} totalStalls={totalEditStalls} />
+                <FloorLayoutView key={editingEvent.id} editEvent={editingEvent.id} booths={editingEvent.booths}
+                  onUpdate={booths=>{ setEditingEvent({...editingEvent,booths}); loadData(); }} layout={editLayout} totalStalls={totalEditStalls} />
 
                 <button className="rounded-full bg-[#0D7A5F] px-7 py-2.5 text-sm font-extrabold text-white shadow-lg">
                   Save changes
@@ -603,6 +611,8 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                 {user.role === 'VENDOR' ? 'My Booked Stalls & Live Venue Layouts' : 'Stall Permissions (Approve / Revoke / Reject)'}
               </h3>
             </div>
+            <input type="search" placeholder="Filter by event, brand, category, size or status" value={applicationFilter}
+              onChange={e=>setApplicationFilter(e.target.value)} className="my-4 w-full rounded-xl border p-3 text-sm"/>
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[#D4A037]/25 text-[11px] uppercase tracking-wider text-[#171933]/55">
@@ -614,9 +624,16 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                 </tr>
               </thead>
               <tbody>
-                {stalls.map((s) => (
+                {stalls.filter(s=>[s.event_title,s.category,s.stall_name,s.space_size,s.status,s.stage,s.preferred_floor].join(' ').toLowerCase().includes(applicationFilter.toLowerCase())).map((s) => (
                   <tr key={s.id} className="border-b border-[#F2E8D5]">
-                    <td className="py-3 pr-4 font-bold">{s.stall_name}</td>
+                    <td className="py-3 pr-4 font-bold">{s.stall_name}
+                      <details className="mt-1 min-w-36 max-w-60 text-xs font-normal">
+                        <summary className="cursor-pointer font-bold text-[#0D7A5F]">Application details</summary>
+                        <p>{s.category} · {s.space_size} · {s.needs_power?'Power needed':'No power needed'}</p>
+                        <p>Floor preference · {s.preferred_floor || 'Any'}</p>
+                        <p className="whitespace-pre-wrap break-words">{s.description}</p>
+                        <p>{s.vendor_name} {s.vendor_phone}</p>
+                      </details></td>
                     <td className="py-3 pr-4 text-xs text-[#171933]/75">{s.event_title}</td>
                     <td className="py-3 pr-4 font-mono-code text-xs font-bold text-[#0D7A5F]">{s.stall_number || '—'}</td>
                     <td className="py-3 pr-4">
@@ -625,14 +642,22 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                         : s.status === 'REVOKED' ? 'bg-amber-100 text-amber-800'
                         : s.status === 'REJECTED' ? 'bg-red-100 text-red-700'
                         : 'bg-sky-100 text-sky-800'
-                      }`}>{s.status}</span>
+                      }`}>{s.stage || s.status}</span>
+                      {s.rejection_reason && <p className="mt-1 text-xs">{s.rejection_reason}</p>}
+                      {user.role==='VENDOR' && ['OFFERED','NEEDS_INFO'].includes(s.stage || '') &&
+                        <button className="mt-2 rounded-lg border px-2 py-1" onClick={async()=>{
+                          const message=prompt('Reply to the organizer');
+                          if (!message) return;
+                          try {await apiFetch('/api/v1/stalls/'+s.id+'/respond',{method:'POST',body:JSON.stringify({message})}); loadData();}
+                          catch(err:any){onToast(err.message,'error');}
+                        }}>Reply</button>}
                     </td>
                     <td className="py-3">
                       {user.role === 'ORGANIZER' ? (
                         s.status === 'REJECTED' ? (
                           <div className="space-y-0.5">
                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700">
-                              <XCircle className="h-3.5 w-3.5" /> Permanently Rejected
+                              <XCircle className="h-3.5 w-3.5" /> Rejected
                             </span>
                             {s.rejection_reason && (
                               <div className="text-[10px] text-[#171933]/65 max-w-[200px] break-words">
@@ -642,6 +667,19 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                           </div>
                         ) : (
                           <div className="flex flex-wrap gap-1.5">
+                            <select aria-label={'Assign stall for '+s.stall_name} value={choices[s.id] || ''}
+                              className="min-w-36 rounded-lg border p-1 text-xs"
+                              onChange={e=>setChoices({...choices,[s.id]:e.target.value})}>
+                              <option value="">{s.stall_number || 'Auto assign'}</option>
+                              {events.find(ev=>ev.id===s.event_id)?.booths?.filter(b=>!b.blocked && !b.registration_id && (!s.needs_power || b.power) && (!b.size || b.size===s.space_size)).map(b=>
+                                <option value={b.label} key={b.label}>{b.label} · {events.find(ev=>ev.id===s.event_id)?.layout?.floors.find(f=>f.id===b.floor_id)?.name}</option>)}
+                            </select>
+                            {s.status==='PENDING' && ['SHORTLISTED','WAITLISTED','NEEDS_INFO'].map((stage,i)=>
+                              <button key={stage} className="rounded-lg border px-2 py-1 text-xs" onClick={()=>{
+                                const reason=stage==='NEEDS_INFO'?prompt('What would you like to ask the vendor?'):'';
+                                if(reason!==null) handleStallDecision(s.id,'PENDING',reason,stage);
+                              }}>{['Shortlist','Waitlist','Request details'][i]}</button>)}
+                            {s.status==='APPROVED' && choices[s.id] && <button onClick={()=>handleStallDecision(s.id,'APPROVED')} className="text-xs font-bold">Move stall</button>}
                             {s.status !== 'APPROVED' && (
                               <button onClick={() => handleStallDecision(s.id, 'APPROVED')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-emerald-700">
                                 <CheckCircle2 className="h-3 w-3" /> Approve
@@ -701,7 +739,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
               return (
                 <div ref={vendorLayoutRef} className="pt-2 scroll-mt-24">
                   <div className="text-xs font-bold mb-2 text-[#171933]/75">Venue Floor Layout for <strong>{chosen.event_title}</strong>:</div>
-                  <FloorLayoutView layout={chosen.layout} totalStalls={chosen.total_stalls} />
+                  <FloorLayoutView highlight={chosen.stall_number} booths={chosen.booths} layout={chosen.layout} totalStalls={chosen.total_stalls} />
                 </div>
               );
             })()}
@@ -753,7 +791,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                     </div>
                     {openPassLayoutId === p.id && (
                       <div ref={(el) => { passLayoutRefs.current[p.id] = el; }} className="w-full print:hidden scroll-mt-24">
-                        <FloorLayoutView layout={p.layout} totalStalls={p.total_stalls} />
+                        <FloorLayoutView booths={p.booths} layout={p.layout} totalStalls={p.total_stalls} />
                       </div>
                     )}
                   </div>

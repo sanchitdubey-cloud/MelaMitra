@@ -141,7 +141,7 @@ export function EventsExplorer({
         method: 'POST',
         body: JSON.stringify({ eventId: activeEvent.id, stallName, category: stallCat, description: stallDesc, spaceSize, needsPower, preferredFloor }),
       });
-      onToast('Stall registration submitted for organizer approval!', 'success');
+      onToast('Application recorded. See your dashboard for approval or waitlist status.', 'success');
       setModalTab('overview');
       setStallDesc('');
     } catch (err: any) {
@@ -390,7 +390,7 @@ export function EventsExplorer({
                     {/* Live Organizer Floor Layout visible to both Customers & Vendors */}
                     <FloorLayoutView
                       layout={activeEvent.layout}
-                      stalls={approvedStalls}
+                      booths={activeEvent.booths}
                       totalStalls={activeEvent.total_stalls}
                     />
 
@@ -413,7 +413,7 @@ export function EventsExplorer({
                           className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#E85D04] to-[#C9184A] py-3.5 px-5 text-sm font-extrabold text-white shadow-lg hover:brightness-105 transition"
                         >
                           <Store className="h-4 w-4" />
-                          Book My Stall Now (₹{activeEvent.stall_fee.toLocaleString('en-IN')})
+                          Apply for a stall (₹{activeEvent.stall_fee.toLocaleString('en-IN')})
                         </button>
                       )}
                     </div>
