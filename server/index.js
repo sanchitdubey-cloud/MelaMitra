@@ -21,9 +21,11 @@ import { isBrevoConfigured, sendNotification } from './notify.js';
 
 import { initInventory, syncBooths, booths, changeBooth, decide, validateLayout } from './inventory.js';
 import { initAdmission, gateRoutes, inspect, admit } from './admission.js';
+import { initCommunity, communityRoutes, sendReminders } from './community.js';
 initDatabase();
 initInventory();
 initAdmission();
+initCommunity();
 transaction(() => {
   for (const e of db.prepare('SELECT * FROM events WHERE NOT EXISTS (SELECT 1 FROM booths WHERE event_id=events.id)').all()) {
     syncBooths(e.id, parseLayout(e.layout_json, e.total_stalls));
@@ -385,7 +387,7 @@ app.get('/api/v1/events', optionalAuth, (req, res) => {
     where.push(`(LOWER(e.title || ' ' || e.city || ' ' || e.state || ' ' || e.category || ' ' || e.description) LIKE ?
       OR EXISTS (SELECT 1 FROM stall_registrations s JOIN users m ON m.id=s.vendor_id
         WHERE s.event_id=e.id AND s.status='APPROVED'
-        AND LOWER(s.stall_name || ' ' || s.category || ' ' || s.description || ' ' || coalesce(m.business_name,'')) LIKE ?))`);
+        AND LOWER(s.stall_name || ' ' || s.category || ' ' || s.description || ' ' || coalesce(m.business_name,'') || ' ' || coalesce((SELECT products FROM maker_products WHERE vendor_id=m.id),'')) LIKE ?))`);
     params.push('%'+q+'%', '%'+q+'%');
   }
   if (req.query.from) {where.push('e.end_date >= ?');params.push(req.query.from);}
@@ -467,6 +469,7 @@ app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
   res.json({
     event: {
       ...ev,
+      saved: !!req.user && !!db.prepare('SELECT 1 FROM saved_events WHERE event_id=? AND customer_id=?').get(ev.id,req.user.id),
       layout: parseLayout(ev.layout_json, ev.total_stalls), booths: booths(ev.id), accepting: accepting(ev),
       passes_issued: isVendor && !allowVendorCount ? null : ev.passes_issued,
       customer_count_hidden: isVendor && !allowVendorCount,
@@ -1035,6 +1038,8 @@ app.use((error, _req, res, next) => {
   next(error);
 });
 
+communityRoutes(app,{requireAuth, requireRole, optionalAuth});
+
 // Serve built frontend in production
 const distDir = path.resolve(process.cwd(), 'dist');
 app.get('/favicon.ico', (_req, res) => {
@@ -1049,5 +1054,7 @@ if (fs.existsSync(distDir)) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) app.listen(PORT, () => {
+  sendReminders();
+  setInterval(sendReminders, 30 * 60_000).unref();
   console.log(`🪔 MelaMitra API server running at http://localhost:${PORT} (Email: ${isBrevoConfigured() ? 'Brevo HTTPS API' : 'In-App Log'})`);
 });

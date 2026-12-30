@@ -7,6 +7,7 @@ import { FloorLayoutView } from './FloorLayoutView';
 import { PassIdCard } from './PassIdCard';
 import type { FestivalEvent, FestivalPass, StallRegistration, User } from '../types';
 
+import { MakerPage } from './Community';
 interface EventsExplorerProps {
   user: User | null;
   initialEvent?: FestivalEvent | null;
@@ -193,6 +194,9 @@ export function EventsExplorer({
       setSubmitting(false);
     }
   };
+
+  const makerId=path.match(/^\/makers\/(\d+)/)?.[1];
+  if(makerId) return <MakerPage id={makerId} key={makerId} user={user} toast={onToast} login={()=>onRequireAuth('login','CUSTOMER')}/>;
 
   return (
     <section className="min-h-screen bg-jali pt-28 pb-24 px-6">
@@ -388,6 +392,13 @@ export function EventsExplorer({
                 <button onClick={()=>navigator.clipboard.writeText(location.origin+path).then(()=>onToast('Link copied')).catch(()=>onToast('Copy the URL in the address bar.','error'))}>{t('Copy link','लिंक कॉपी करें')}</button>
                 <a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(activeEvent.latitude!=null && activeEvent.longitude!=null ? activeEvent.latitude+','+activeEvent.longitude : activeEvent.venue+', '+activeEvent.city)}>{t('Directions','रास्ता देखें')} ↗</a>
                 {activeEvent.accepting && <a target="_blank" rel="noreferrer" href={'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:activeEvent.title,location:activeEvent.venue+', '+activeEvent.city,dates:activeEvent.start_date.replaceAll('-','')+'/'+new Date(Date.parse(activeEvent.end_date)+86400000).toISOString().slice(0,10).replaceAll('-','')})}>{t('Add to calendar','कैलेंडर में जोड़ें')} ↗</a>}
+                {activeEvent.accepting && user?.role==='CUSTOMER' && <button onClick={async()=>{
+                  try {
+                    const {saved}=await apiFetch('/api/v1/saved/'+activeEvent.id,{method:'PUT',body:JSON.stringify({save:!activeEvent.saved})});
+                    setActiveEvent(prev=>prev?.id===activeEvent.id?{...prev,saved}:prev);
+                    onToast(saved?'Saved. We’ll remind you the day before.':'Removed from saved events.');
+                  } catch(e:any){onToast(e.message,'error');}
+                }}>{activeEvent.saved?'★ Saved · Remove':'☆ Save & remind me'}</button>}
                 {activeEvent.accepting && !user && <button onClick={()=>signIn('stall')}>{t('Exhibit here','स्टॉल लगाएँ')}</button>}
                 {!activeEvent.accepting && <strong className="text-red-700">{activeEvent.status==='CANCELLED'?'Festival cancelled':'Registration closed'}</strong>}
               </div>
@@ -490,7 +501,7 @@ export function EventsExplorer({
                           {approvedStalls.map((s) => (
                             <div key={s.id} className="rounded-xl bg-white border border-[#D4A037]/20 p-3 text-xs">
                               <div className="flex justify-between font-bold">
-                                <span>{s.stall_name}</span>
+                                <a className="text-emerald-800 underline" href={'/makers/'+s.vendor_id}>{s.stall_name} ↗</a>
                                 <span className="font-mono-code text-[#0D7A5F]">{s.stall_number}</span>
                               </div>
                               <div className="text-[#171933]/60 mt-0.5">{s.category} · {s.vendor_city}</div>

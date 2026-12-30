@@ -49,6 +49,7 @@ export interface Booth {
 }
 
 export interface FestivalEvent {
+  saved?: boolean;
   accepting?: boolean;
   latitude?: number|null;
   longitude?: number|null;

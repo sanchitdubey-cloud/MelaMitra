@@ -1,3 +1,4 @@
+import { alertFollowers } from './community.js';
 import { db, logAudit } from './db.js';
 import { accepting, transaction } from './events.js';
 import { sendNotification } from './notify.js';
@@ -120,6 +121,7 @@ export function decide(user, id, data, admin = false) {
     return { event, s, label, next };
   });
   const {s,event,label,next}=result;
+  if (status==='APPROVED' && s.status!=='APPROVED') alertFollowers(s.vendor_id,event);
   const action=status==='PENDING'?stage:status;
   void sendNotification({to:s.email,name:s.full_name,subject:event.title+' · '+action,
     body:s.stall_name+' · '+action+(label?' · Stall '+label:'')+(reason?' · '+reason:'')});

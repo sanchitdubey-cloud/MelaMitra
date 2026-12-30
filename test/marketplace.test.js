@@ -134,3 +134,26 @@ test('discovery includes approved makers, products, location, dates and actual a
   assert.equal(await has('q=cobalt&from=2100-01-01'),false);
   assert.equal(await has('q=cobalt&lat=12&lng=70'),false);
 });
+
+test('maker profiles connect followers, portfolio, product search, enquiries and attendance reviews',async()=>{
+  const id=maker.user.id;
+  const path='makers/'+id;
+  await api('profile',maker,'PUT',{businessName:'Neela',bio:'Studio',products:[{title:'Terracotta bowl'}]});
+  await api(path+'/follow',visitor,'PUT',{follow:true});
+  const event=await create();
+  await decision((await apply(event.id,maker)).id);
+  assert.ok((await api('events?q=terracotta')).events.find(x=>x.id===event.id));
+  await api('saved/'+event.id,visitor,'PUT',{save:true});
+  assert.ok((await api('collection',visitor)).saved.some(e=>e.id===event.id));
+  await api(path+'/enquiries',visitor,'POST',{message:'Where are you next?'});
+  const rating={eventId:event.id,rating:5,comment:'Fantastic'};
+  await api(path+'/review',visitor,'PUT',rating,400);
+  const pass=await book(event.id);
+  await api('verify/'+pass.pass_code+'/checkin',org,'POST',{});
+  await api(path+'/review',visitor,'PUT',rating);
+  const data=await api(path,visitor);
+  assert.equal(data.following,true);
+  assert.equal(data.reviews[0].rating,5);
+  assert.ok(data.appearances.find(a=>a.id===event.id));
+  assert.equal((await api('profile',maker)).enquiries.length,1);
+});

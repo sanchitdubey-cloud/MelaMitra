@@ -124,6 +124,12 @@ export default function App() {
     return ()=>window.removeEventListener('popstate',pop);
   },[]);
 
+  useEffect(()=>{
+    const reload=()=>apiFetch('/api/v1/auth/me').then(d=>setUser(d.user)).catch(()=>{});
+    window.addEventListener('mm-profile',reload);
+    return ()=>window.removeEventListener('mm-profile',reload);
+  },[]);
+
   const navigate = (next: PageView) => {
     if (next === 'admin') {
       window.location.hash = 'admin';

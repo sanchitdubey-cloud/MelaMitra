@@ -316,6 +316,7 @@ export function initDatabase() {
   safeAddColumn('passes', 'admitted', "INTEGER NOT NULL DEFAULT 0");
   safeAddColumn('events', 'latitude', "REAL");
   safeAddColumn('events', 'longitude', "REAL");
+  safeAddColumn('users', 'review_state', "TEXT NOT NULL DEFAULT 'UNREVIEWED'");
   // Performance indexes for foreign keys and hot filters
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);

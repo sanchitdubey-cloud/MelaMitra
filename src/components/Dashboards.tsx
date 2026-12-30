@@ -8,6 +8,7 @@ import { FloorLayoutView } from './FloorLayoutView';
 import { PincodeFields } from './PincodeFields';
 import type { EventLayout, FestivalEvent, FestivalPass, NotificationItem, SiteSettings, StallRegistration, User } from '../types';
 
+import { CollectionPanel } from './Community';
 interface DashboardsProps {
   user: User;
   onToast: (msg: string, type?: 'success' | 'error') => void;
@@ -345,6 +346,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
           )}
         </motion.div>
 
+        <CollectionPanel user={user} toast={onToast}/>
         {/* ORGANIZER ONLY: Host New Event */}
         {user.role === 'ORGANIZER' && showHostForm && (
           <motion.form ref={hostFormRef} initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} onSubmit={handleHostEvent} className="scroll-mt-24 rounded-3xl border-2 border-[#E85D04]/40 bg-white p-6 sm:p-8 shadow-xl space-y-4">
@@ -648,6 +650,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                     <td className="py-3 pr-4 font-bold">{s.stall_name}
                       <details className="mt-1 min-w-36 max-w-60 text-xs font-normal">
                         <summary className="cursor-pointer font-bold text-[#0D7A5F]">Application details</summary>
+                        <a href={'/makers/'+s.vendor_id} target="_blank" rel="noreferrer" className="underline">Maker portfolio ↗</a>
                         <p>{s.category} · {s.space_size} · {s.needs_power?'Power needed':'No power needed'}</p>
                         <p>Floor preference · {s.preferred_floor || 'Any'}</p>
                         <p className="whitespace-pre-wrap break-words">{s.description}</p>
