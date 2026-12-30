@@ -25,10 +25,11 @@ export default function App() {
     try { return sessionStorage.getItem('mm_gate_seen') === '1'; } catch { return false; }
   };
 
+  const directory = /^\/(events|makers)(\/|$)/.test(location.pathname);
   const initialVerifyCode = getVerifyHashCode();
-  const [gateOpen, setGateOpen] = useState(!isAdminHash() && !initialVerifyCode && !hasSeenGate());
-  const [showGateway, setShowGateway] = useState(!isAdminHash() && !initialVerifyCode);
-  const [view, setView] = useState<PageView>(isAdminHash() ? 'admin' : initialVerifyCode ? 'verify' : 'home');
+  const [gateOpen, setGateOpen] = useState(!directory && !isAdminHash() && !initialVerifyCode && !hasSeenGate());
+  const [showGateway, setShowGateway] = useState(!directory && !isAdminHash() && !initialVerifyCode);
+  const [view, setView] = useState<PageView>(isAdminHash() ? 'admin' : initialVerifyCode ? 'verify' : directory ? 'events' : 'home');
   const [verifyCode, setVerifyCode] = useState(initialVerifyCode);
   const [notifCount, setNotifCount] = useState(0);
   const [entityCount, setEntityCount] = useState(0);
@@ -102,7 +103,7 @@ export default function App() {
       apiFetch<{ user: User }>('/api/v1/auth/me')
         .then((d) => {
           setUser(d.user);
-          if (d.user.role === 'ADMIN') {
+          if (d.user.role === 'ADMIN' && !initialVerifyCode && !directory) {
             setView('admin');
             setShowGateway(false);
           } else {
@@ -113,6 +114,16 @@ export default function App() {
     }
   }, []);
 
+  useEffect(()=>{
+    const pop=()=> {
+      if (window.location.hash) return;
+      setShowGateway(false);
+      setView(/^\/(events|makers)(\/|$)/.test(location.pathname)?'events':'home');
+    };
+    window.addEventListener('popstate',pop);
+    return ()=>window.removeEventListener('popstate',pop);
+  },[]);
+
   const navigate = (next: PageView) => {
     if (next === 'admin') {
       window.location.hash = 'admin';
@@ -120,7 +131,10 @@ export default function App() {
       setView('admin');
       return;
     }
-    if (window.location.hash === '#admin') window.location.hash = '';
+    if(next==='dashboard' && user?.role==='ADMIN'){ setView('admin');return; }
+    const target=next==='events'?'/events':'/';
+    if (location.pathname!==target || location.hash) history.pushState(null,'',target);
+    if(next==='events') window.dispatchEvent(new PopStateEvent('popstate'));
     setShowGateway(false);
     setView(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -140,7 +154,7 @@ export default function App() {
   const handleLogout = () => {
     setToken(null);
     setUser(null);
-    window.location.hash = '';
+    history.replaceState(null,'','/');
     setView('home');
     setShowGateway(true);
     showToast('Signed out of MelaMitra.', 'success');
@@ -231,7 +245,8 @@ export default function App() {
                       user={user}
                       initialEvent={selectedEvent}
                       onClearInitial={() => setSelectedEvent(null)}
-                      onRequireAuth={(m) => openAuth(m, null)}
+                      onRequireAuth={(m,r) => openAuth(m, r || null, r?[r]:undefined)}
+                      onChanged={()=>refreshCounts(user)}
                       onToast={showToast}
                     />
                   )}
@@ -277,7 +292,7 @@ export default function App() {
         onSuccess={(u) => {
           setUser(u);
           setShowGateway(false);
-          setView('dashboard');
+          if (view!=='events' && view!=='verify') setView('dashboard');
           showToast(`Welcome to MelaMitra, ${u.full_name}!`, 'success');
         }}
       />

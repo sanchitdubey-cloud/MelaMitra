@@ -382,9 +382,21 @@ app.get('/api/v1/events', optionalAuth, (req, res) => {
   const where = [liveSql];
   const params = [];
   if (q) {
-    where.push('(LOWER(e.title) LIKE ? OR LOWER(e.city) LIKE ? OR LOWER(e.state) LIKE ? OR LOWER(e.category) LIKE ?)');
-    const like = `%${q}%`;
-    params.push(like, like, like, like);
+    where.push(`(LOWER(e.title || ' ' || e.city || ' ' || e.state || ' ' || e.category || ' ' || e.description) LIKE ?
+      OR EXISTS (SELECT 1 FROM stall_registrations s JOIN users m ON m.id=s.vendor_id
+        WHERE s.event_id=e.id AND s.status='APPROVED'
+        AND LOWER(s.stall_name || ' ' || s.category || ' ' || s.description || ' ' || coalesce(m.business_name,'')) LIKE ?))`);
+    params.push('%'+q+'%', '%'+q+'%');
+  }
+  if (req.query.from) {where.push('e.end_date >= ?');params.push(req.query.from);}
+  if (req.query.to) {where.push('e.start_date <= ?');params.push(req.query.to);}
+  if (req.query.available==='1') where.push(`EXISTS (SELECT 1 FROM booths b WHERE b.event_id=e.id AND b.blocked=0
+    AND NOT EXISTS (SELECT 1 FROM stall_registrations s WHERE s.event_id=e.id AND s.stall_number=b.label AND s.status='APPROVED'))`);
+  if (req.query.lat && req.query.lng) {
+    const lat=Number(req.query.lat), lng=Number(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({error:'Invalid location.'});
+    where.push('((e.latitude-?)*(e.latitude-?)+(e.longitude-?)*(e.longitude-?)*?) <= ?');
+    params.push(lat,lat,lng,lng,Math.cos(lat*Math.PI/180)**2,(50/111)**2);
   }
   if (state && state !== 'ALL') { where.push('e.state = ?'); params.push(state); }
   if (category && category !== 'ALL') { where.push('e.category = ?'); params.push(category); }
@@ -446,7 +458,7 @@ app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
   const isVendor = req.user?.role === 'VENDOR';
 
   const stalls = db.prepare(`
-    SELECT s.id, s.stall_name, s.category, s.description, s.space_size, s.stall_number, s.status, u.full_name AS vendor_name, u.city AS vendor_city
+    SELECT s.id, s.vendor_id, s.stall_name, s.category, s.description, s.space_size, s.stall_number, s.status, u.full_name AS vendor_name, u.city AS vendor_city
     FROM stall_registrations s JOIN users u ON u.id = s.vendor_id
     WHERE s.event_id = ? AND s.status = 'APPROVED'
     ORDER BY s.stall_number ASC
@@ -455,7 +467,7 @@ app.get('/api/v1/events/:idOrSlug', optionalAuth, (req, res) => {
   res.json({
     event: {
       ...ev,
-      layout: parseLayout(ev.layout_json, ev.total_stalls), booths: booths(ev.id),
+      layout: parseLayout(ev.layout_json, ev.total_stalls), booths: booths(ev.id), accepting: accepting(ev),
       passes_issued: isVendor && !allowVendorCount ? null : ev.passes_issued,
       customer_count_hidden: isVendor && !allowVendorCount,
     },
@@ -550,6 +562,12 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
   );
 
     if (nextLayout?.entryGate?.trim()) db.prepare("UPDATE passes SET entry_gate=? WHERE event_id=? AND status='ACTIVE'").run(nextLayout.entryGate,ev.id);
+    if ('latitude' in req.body && 'longitude' in req.body) {
+      const {latitude,longitude}=req.body;
+      if (latitude===null && longitude===null || Number.isFinite(latitude) && Math.abs(latitude)<=90 && Number.isFinite(longitude) && Math.abs(longitude)<=180) {
+        db.prepare('UPDATE events SET latitude=?,longitude=? WHERE id=?').run(latitude,longitude,ev.id);
+      }
+    }
     return applyChange(ev);
   });
   res.json({ event: { ...updated, layout: parseLayout(updated.layout_json, updated.total_stalls) } });

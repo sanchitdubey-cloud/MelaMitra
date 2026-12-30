@@ -49,6 +49,9 @@ export interface Booth {
 }
 
 export interface FestivalEvent {
+  accepting?: boolean;
+  latitude?: number|null;
+  longitude?: number|null;
   category_cap?: number;
   booths?: Booth[];
   visibility: 'DRAFT' | 'PUBLIC' | 'ARCHIVED';

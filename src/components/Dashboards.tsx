@@ -200,6 +200,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
           venue: editVenue,
           city: editCity,
           state: editState,
+          latitude: editingEvent.latitude, longitude: editingEvent.longitude,
           categoryCap: editingEvent.category_cap,
           totalStalls: totalEditStalls,
           stallFee: Number(editFee),
@@ -478,6 +479,12 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                 <div className="flex gap-3 text-sm">
                   <button type="button" className="font-bold text-emerald-800" onClick={()=>staff(editingEvent.id,false)}>Add gate staff</button>
                   <button type="button" onClick={()=>staff(editingEvent.id,true)}>Remove gate staff</button>
+                </div>
+                <div className="flex flex-wrap gap-3 text-sm">
+                  {(['latitude','longitude'] as const).map(k=><label key={k} className="capitalize">Venue {k}
+                    <input className="ml-2 w-32 rounded-xl border p-2" type="number" step="any" min={k==='latitude'?-90:-180} max={k==='latitude'?90:180} value={editingEvent[k]??''} onChange={e=>setEditingEvent({...editingEvent,[k]:e.target.value===''?null:Number(e.target.value)})}/>
+                  </label>)}
+                  <button type="button" className="font-bold text-emerald-800" onClick={()=>navigator.geolocation.getCurrentPosition(p=>setEditingEvent({...editingEvent,latitude:p.coords.latitude,longitude:p.coords.longitude}),()=>onToast('Location unavailable. Enter venue coordinates.','error'))}>Use my location for this venue</button>
                 </div>
                 {/* Banner Photo Editor */}
                 <div className="space-y-2">

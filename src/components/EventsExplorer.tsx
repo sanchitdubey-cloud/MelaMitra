@@ -1,4 +1,4 @@
-import { useEffect, useState, FormEvent } from 'react';
+import { useEffect, useRef, useState, FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Calendar, CheckCircle2, MapPin, Search, SlidersHorizontal, Store, Ticket, X } from 'lucide-react';
 import { apiFetch } from '../api';
@@ -11,7 +11,8 @@ interface EventsExplorerProps {
   user: User | null;
   initialEvent?: FestivalEvent | null;
   onClearInitial?: () => void;
-  onRequireAuth: (mode?: 'login' | 'signup') => void;
+  onRequireAuth: (mode?: 'login' | 'signup',role?:'VENDOR'|'CUSTOMER') => void;
+  onChanged: () => void;
   onToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
@@ -19,18 +20,41 @@ export function EventsExplorer({
   user,
   initialEvent,
   onClearInitial,
-  onRequireAuth,
+  onRequireAuth, onChanged,
   onToast,
 }: EventsExplorerProps) {
+  const initial=new URLSearchParams(location.search);
+  const [from,setFrom]=useState(initial.get('from')||'');
+  const [to,setTo]=useState(initial.get('to')||'');
+  const [available,setAvailable]=useState(initial.get('available')==='1');
+  const [near,setNear]=useState<GeolocationCoordinates|null>(null);
+  const [failure,setFailure]=useState('');
+  const [detailError,setDetailError]=useState('');
+  const [path,setPath]=useState(location.pathname);
+  const intent=useRef<'pass'|'stall'|null>(null);
+  const [hi,setHi]=useState(localStorage.getItem('mm-language')==='hi');
+  const t=(en:string,hindi:string)=>hi?hindi:en;
+  const days=(offset:number)=>new Date(Date.now()+330*60000+offset*86400000).toISOString().slice(0,10);
+  function range(day:number) {
+    const weekday=new Date(days(0)).getUTCDay();
+    const start=day===2 ? weekday===0?0:6-weekday : day;
+    setFrom(day<0?'':days(start));setTo(day<0?'':days(start+(day===2 && weekday!==0?1:0))); setPage(1);
+  }
+  function go(next:string) {
+    if(next!==location.pathname) history.pushState(null,'',next+location.search);
+    setPath(next);
+  }
+  const closeEvent=()=>{setActiveEvent(null);go('/events');};
+  const openEvent=(event:FestivalEvent)=>go('/events/'+event.slug);
   const [events, setEvents] = useState<FestivalEvent[]>([]);
   const [states, setStates] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
-  const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
-  const [stateFilter, setStateFilter] = useState('ALL');
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [sort, setSort] = useState('date_asc');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useState(initial.get('q')||'');
+  const [debouncedQ, setDebouncedQ] = useState(initial.get('q')||'');
+  const [stateFilter, setStateFilter] = useState(initial.get('state')||'ALL');
+  const [categoryFilter, setCategoryFilter] = useState(initial.get('category')||'ALL');
+  const [sort, setSort] = useState(initial.get('sort')||'date_asc');
+  const [page, setPage] = useState(Math.max(1,Number(initial.get('page')) || 1));
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
 
@@ -61,7 +85,7 @@ export function EventsExplorer({
 
   useEffect(() => {
     if (!activeEvent) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setActiveEvent(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeEvent(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [activeEvent]);
@@ -81,40 +105,57 @@ export function EventsExplorer({
     }
   }, [initialEvent]);
 
-  const loadEvents = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ q: debouncedQ, state: stateFilter, category: categoryFilter, sort, page: String(page), limit: '6' });
-      const data = await apiFetch(`/api/v1/events?${params.toString()}`);
-      setEvents(data.events);
-      setStates(data.filters.states);
-      setCategories(data.filters.categories);
+  useEffect(()=>{
+    const pop=()=>setPath(location.pathname);
+    window.addEventListener('popstate',pop);
+    return ()=>window.removeEventListener('popstate',pop);
+  },[]);
+
+  useEffect(()=>{
+    const abort=new AbortController();
+    setLoading(true); setFailure('');
+    const params=new URLSearchParams({q:debouncedQ,state:stateFilter,category:categoryFilter,sort,page:String(page),from,to,available:available?'1':'0'});
+    if (location.pathname.startsWith('/events')) history.replaceState(null,'',location.pathname+'?'+params);
+    params.set('limit','6');
+    if (near) {params.set('lat',String(near.latitude));params.set('lng',String(near.longitude));}
+    apiFetch('/api/v1/events?'+params,{signal:abort.signal}).then(data=>{
+      if(abort.signal.aborted) return;
+      setEvents(data.events); setStates(data.filters.states); setCategories(data.filters.categories);
       setTotalPages(data.pagination.totalPages);
-    } finally {
-      setLoading(false);
-    }
+    }).catch(e=>{if(!abort.signal.aborted) setFailure(e.message);})
+      .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+    return ()=>abort.abort();
+  },[debouncedQ,stateFilter,categoryFilter,sort,page,from,to,available,near,user?.id]);
+
+  useEffect(()=>{
+    setActiveEvent(null);setApprovedStalls([]);setIssuedPass(null);setDetailError('');
+    setPreferredFloor('');setStallDesc('');setPassType('GENERAL');
+    const slug=path.match(/^\/events\/([^/]+)/)?.[1];
+    if(!slug) {intent.current=null;return;}
+    const abort=new AbortController();
+    apiFetch('/api/v1/events/'+slug,{signal:abort.signal}).then(data=>{
+      if(abort.signal.aborted) return;
+      setActiveEvent(data.event);setApprovedStalls(data.stalls);
+      const requested=intent.current;
+      setModalTab(data.event.accepting && ((requested==='stall' && user?.role==='VENDOR') ||
+        (requested==='pass' && user?.role==='CUSTOMER')) ? requested : 'overview');
+      intent.current=null;
+      if(user?.role==='VENDOR') {
+        setStallCat(user.category_focus || 'Handloom & Textiles');
+        setStallName(user.business_name || '');
+        setStallDesc(user.bio || '');
+      }
+    }).catch(e=>{if(!abort.signal.aborted)setDetailError(e.message);});
+    return ()=>abort.abort();
+  },[path,user?.id]);
+
+  const signIn=(action:'stall'|'pass')=>{
+    intent.current=action;
+    onRequireAuth('login',action==='stall'?'VENDOR':'CUSTOMER');
   };
-
-  useEffect(() => {
-    loadEvents();
-  }, [debouncedQ, stateFilter, categoryFilter, sort, page]);
-
-  const openEvent = async (ev: FestivalEvent) => {
-    setActiveEvent(ev);
-    setIssuedPass(null);
-    setModalTab('overview');
-    try {
-      const detail = await apiFetch(`/api/v1/events/${ev.id}`);
-      setActiveEvent(detail.event);
-      setApprovedStalls(detail.stalls);
-    } catch {
-      setApprovedStalls([]);
-    }
-  };
-
   const handleBookPass = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) return onRequireAuth('login');
+    if (!user) return signIn('pass');
     if (!activeEvent) return;
     setSubmitting(true);
     try {
@@ -122,7 +163,8 @@ export function EventsExplorer({
         method: 'POST',
         body: JSON.stringify({ eventId: activeEvent.id, passType, holderName, holderPhone }),
       });
-      setIssuedPass(data.pass);
+      onChanged();
+      if (location.pathname===path) setIssuedPass(data.pass);
       onToast(`Pass ${data.pass.pass_code} issued!`, 'success');
     } catch (err: any) {
       onToast(err.message, 'error');
@@ -133,7 +175,7 @@ export function EventsExplorer({
 
   const handleRegisterStall = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) return onRequireAuth('signup');
+    if (!user) return signIn('stall');
     if (!activeEvent) return;
     setSubmitting(true);
     try {
@@ -141,6 +183,7 @@ export function EventsExplorer({
         method: 'POST',
         body: JSON.stringify({ eventId: activeEvent.id, stallName, category: stallCat, description: stallDesc, spaceSize, needsPower, preferredFloor }),
       });
+      onChanged();
       onToast('Application recorded. See your dashboard for approval or waitlist status.', 'success');
       setModalTab('overview');
       setStallDesc('');
@@ -159,7 +202,7 @@ export function EventsExplorer({
             Pan-India Festival Directory
           </span>
           <h1 className="mt-2 font-display text-3xl sm:text-5xl text-[#171933]">
-            Discover Living <span className="text-saffron-gradient">Brand Festivals</span>
+            {t('Discover Living Brand Festivals','अपने शहर के मेले खोजें')}
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#171933]/70">
             Filter by state, craft category, or date. Book your holographic QR pass or register your small business stall.
@@ -173,7 +216,7 @@ export function EventsExplorer({
             <input
               value={q}
               onChange={(e) => { setQ(e.target.value); setPage(1); }}
-              placeholder="Search festival, city, craft, or state..."
+              placeholder={t('Search festivals, makers, products or cities','मेले, कारीगर, उत्पाद या शहर खोजें')}
               className="w-full rounded-xl border border-[#D4A037]/35 bg-[#FBF6EC] pl-10 pr-4 py-2.5 text-sm focus:border-[#E85D04] focus:outline-none"
             />
           </div>
@@ -197,6 +240,18 @@ export function EventsExplorer({
           </select>
         </div>
 
+        <div className="my-4 flex flex-wrap items-center gap-2 text-xs font-bold">
+          {[t('Any date','सभी दिन'),t('Today','आज'),t('Tomorrow','कल'),t('This weekend','इस सप्ताहांत')].map((label,i)=>
+            <button key={label} className="rounded-full border bg-white px-3 py-2" onClick={()=>range(i-1)}>{label}</button>)}
+          <input className="rounded-xl border bg-white p-2" type="date" aria-label="From" value={from} onChange={e=>{setFrom(e.target.value);setPage(1);}}/>
+          <input className="rounded-xl border bg-white p-2" type="date" aria-label="Until" min={from} value={to} onChange={e=>{setTo(e.target.value);setPage(1);}}/>
+          <button className="rounded-full bg-[#0D6956] px-3 py-2 text-white" onClick={()=>near?setNear(null):navigator.geolocation.getCurrentPosition(p=>{setNear(p.coords);setPage(1);},()=>onToast('Location unavailable. Search by city.','error'))}>
+            {near?'Within 50 km ×':t('Near me','मेरे पास')}</button>
+          <label><input type="checkbox" checked={available} onChange={e=>{setAvailable(e.target.checked);setPage(1);}}/> {t('Open stalls','खाली स्टॉल')}</label>
+          <button className="ml-auto rounded-full border px-3 py-2" onClick={()=>{localStorage.setItem('mm-language',hi?'en':'hi');setHi(!hi);}}>{hi?'English':'हिन्दी'}</button>
+        </div>
+        {detailError && <p role="alert">{detailError} <button onClick={closeEvent}>Close</button></p>}
+
         {/* Category Pills */}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <SlidersHorizontal className="h-4 w-4 text-[#E85D04] mr-1" />
@@ -216,7 +271,7 @@ export function EventsExplorer({
         </div>
 
         {/* Events Grid */}
-        {loading ? (
+        {failure ? <p role="alert">{failure} <button onClick={()=>location.reload()}>Retry</button></p> : loading ? (
           <div className="mt-16 text-center text-sm font-semibold text-[#171933]/60">Loading heritage courtyards...</div>
         ) : events.length === 0 ? (
           <div className="mt-16 rounded-3xl border border-dashed border-[#D4A037] bg-white/70 p-14 text-center">
@@ -234,7 +289,7 @@ export function EventsExplorer({
               >
                 <TiltCard className="h-full rounded-3xl">
                   <article
-                    onClick={() => openEvent(ev)}
+                    role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter')openEvent(ev);}} onClick={() => openEvent(ev)}
                     className="group cursor-pointer h-full overflow-hidden rounded-3xl border border-[#D4A037]/25 bg-white shadow-[0_16px_42px_rgba(23,25,51,0.08)] flex flex-col"
                   >
                     <div className="relative h-52 overflow-hidden">
@@ -296,7 +351,7 @@ export function EventsExplorer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setActiveEvent(null)}
+            onClick={closeEvent}
             className="fixed inset-0 z-[85] flex items-center justify-center bg-[#0F1020]/75 p-4 backdrop-blur-md"
           >
             <motion.div
@@ -307,7 +362,7 @@ export function EventsExplorer({
               className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-[28px] border border-[#D4A037]/40 bg-[#FBF6EC] shadow-2xl"
             >
               <button
-                onClick={() => setActiveEvent(null)}
+                onClick={closeEvent}
                 className="fixed sm:absolute top-4 right-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-[#0F1020]/80 text-white hover:bg-[#E85D04] transition"
               >
                 <X className="h-4 w-4" />
@@ -328,6 +383,15 @@ export function EventsExplorer({
                 </div>
               </div>
 
+              <div className="mx-6 mt-4 flex flex-wrap items-center gap-3 text-xs font-bold text-emerald-800">
+                <a target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(activeEvent.title+' '+location.origin+path)}>WhatsApp ↗</a>
+                <button onClick={()=>navigator.clipboard.writeText(location.origin+path).then(()=>onToast('Link copied')).catch(()=>onToast('Copy the URL in the address bar.','error'))}>{t('Copy link','लिंक कॉपी करें')}</button>
+                <a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(activeEvent.latitude!=null && activeEvent.longitude!=null ? activeEvent.latitude+','+activeEvent.longitude : activeEvent.venue+', '+activeEvent.city)}>{t('Directions','रास्ता देखें')} ↗</a>
+                {activeEvent.accepting && <a target="_blank" rel="noreferrer" href={'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:activeEvent.title,location:activeEvent.venue+', '+activeEvent.city,dates:activeEvent.start_date.replaceAll('-','')+'/'+new Date(Date.parse(activeEvent.end_date)+86400000).toISOString().slice(0,10).replaceAll('-','')})}>{t('Add to calendar','कैलेंडर में जोड़ें')} ↗</a>}
+                {activeEvent.accepting && !user && <button onClick={()=>signIn('stall')}>{t('Exhibit here','स्टॉल लगाएँ')}</button>}
+                {!activeEvent.accepting && <strong className="text-red-700">{activeEvent.status==='CANCELLED'?'Festival cancelled':'Registration closed'}</strong>}
+              </div>
+
               {/* Role-isolated Tabs */}
               <div className="flex gap-1 bg-[#F2E8D5] p-1.5 mx-6 mt-5 rounded-full">
                 <button
@@ -336,9 +400,9 @@ export function EventsExplorer({
                     modalTab === 'overview' ? 'bg-[#171933] text-[#F4D06F]' : 'text-[#171933]/70'
                   }`}
                 >
-                  Overview &amp; Layout
+                  {t('Overview & layout','विवरण और नक्शा')}
                 </button>
-                {(!user || user.role === 'CUSTOMER') && (
+                {activeEvent.accepting && (!user || user.role === 'CUSTOMER') && (
                   <button
                     onClick={() => setModalTab('pass')}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
@@ -349,7 +413,7 @@ export function EventsExplorer({
                     Book QR Pass
                   </button>
                 )}
-                {user?.role === 'VENDOR' && (
+                {activeEvent.accepting && user?.role === 'VENDOR' && (
                   <button
                     onClick={() => setModalTab('stall')}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold transition ${
@@ -380,7 +444,7 @@ export function EventsExplorer({
                         <div className="font-serif-editorial text-xl font-bold text-[#171933]">{activeEvent.booked_stalls || 0}/{activeEvent.total_stalls}</div>
                       </div>
                       <div className="rounded-2xl bg-white p-3 border border-[#D4A037]/20">
-                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Customers</div>
+                        <div className="text-[10px] uppercase font-bold text-[#171933]/55">Active passes</div>
                         <div className="font-serif-editorial text-xl font-bold text-[#C9184A]">
                           {activeEvent.customer_count_hidden ? 'Hidden' : (activeEvent.passes_issued ?? 0)}
                         </div>
@@ -396,17 +460,17 @@ export function EventsExplorer({
 
                     {/* Primary Booking CTAs directly on FIRST tab! */}
                     <div className="flex flex-wrap gap-3 pt-1">
-                      {(!user || user.role === 'CUSTOMER') && (
+                      {activeEvent.accepting && (!user || user.role === 'CUSTOMER') && (
                         <button
                           type="button"
-                          onClick={() => (user ? setModalTab('pass') : onRequireAuth('login'))}
+                          onClick={() => (user ? setModalTab('pass') : signIn('pass'))}
                           className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0D7A5F] to-[#10B981] py-3.5 px-5 text-sm font-extrabold text-white shadow-lg hover:brightness-105 transition"
                         >
                           <Ticket className="h-4 w-4" />
-                          Book QR Pass Now (₹{activeEvent.pass_price})
+                          {t('Book QR Pass','पास बुक करें')} (₹{activeEvent.pass_price})
                         </button>
                       )}
-                      {user?.role === 'VENDOR' && (
+                      {activeEvent.accepting && user?.role === 'VENDOR' && (
                         <button
                           type="button"
                           onClick={() => setModalTab('stall')}

@@ -14,11 +14,7 @@ interface AuthModalProps {
   onSuccess: (user: User) => void;
 }
 
-const INDIAN_STATES = [
-  'Andhra Pradesh', 'Assam', 'Bihar', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh',
-  'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Odisha', 'Punjab', 'Rajasthan',
-  'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
-];
+import { INDIAN_STATES } from './PincodeFields';
 
 const ROLE_META: Record<PortalRole, { label: string; sub: string; icon: typeof Building2; demoEmail: string; demoPw: string; accent: string }> = {
   ORGANIZER: {

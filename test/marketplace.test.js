@@ -121,3 +121,16 @@ test('cancelled wallet has no active QR and wrong-day entry is stopped',async()=
   await api('passes/'+p.id+'/cancel',visitor,'PATCH',{});
   assert.ok(!(await api('passes/mine',visitor)).passes.find(row=>row.id===p.id).qrDataUrl);
 });
+
+test('discovery includes approved makers, products, location, dates and actual availability',async()=>{
+  const event=await create({title:'Discover me'});
+  const row=await apply(event.id,maker,{description:'Cobalt vases'});
+  await edit(event.id,{latitude:26.91,longitude:75.78});
+  const has=async q=>(await api('events?'+q)).events.some(e=>e.id===event.id);
+  assert.equal(await has('q=cobalt'),false);
+  await decision(row.id);
+  assert.ok(await has('q=cobalt&lat=26.90&lng=75.70'));
+  assert.equal(await has('q=cobalt&available=1'),false);
+  assert.equal(await has('q=cobalt&from=2100-01-01'),false);
+  assert.equal(await has('q=cobalt&lat=12&lng=70'),false);
+});
