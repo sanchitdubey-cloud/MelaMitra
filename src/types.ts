@@ -118,6 +118,8 @@ export interface StallRegistration {
 }
 
 export interface FestivalPass {
+  admitted?: number;
+  event_status?: string;
   booths?: Booth[];
   id: number;
   pass_code: string;

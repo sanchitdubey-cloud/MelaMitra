@@ -20,8 +20,10 @@ import {
 import { isBrevoConfigured, sendNotification } from './notify.js';
 
 import { initInventory, syncBooths, booths, changeBooth, decide, validateLayout } from './inventory.js';
+import { initAdmission, gateRoutes, inspect, admit } from './admission.js';
 initDatabase();
 initInventory();
+initAdmission();
 transaction(() => {
   for (const e of db.prepare('SELECT * FROM events WHERE NOT EXISTS (SELECT 1 FROM booths WHERE event_id=events.id)').all()) {
     syncBooths(e.id, parseLayout(e.layout_json, e.total_stalls));
@@ -115,7 +117,7 @@ function generatePassCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let suffix = '';
   for (let i = 0; i < 6; i++) suffix += chars[crypto.randomInt(chars.length)];
-  return `MM-PASS-2026-${suffix}`;
+  return `MM-PASS-${today().slice(0,4)}-${suffix}`;
 }
 
 function parseLayout(raw, totalStalls = 40) {
@@ -531,6 +533,7 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
   if (problem) return res.status(409).json({ error: problem });
   const updated = transaction(() => {
     if (nextLayout) syncBooths(ev.id, nextLayout);
+
     else if (computedSlots !== ev.total_stalls) throw Object.assign(new Error('Resize the floors to change capacity.'), { status: 409 });
     if (req.body.categoryCap !== undefined) db.prepare('UPDATE events SET category_cap=? WHERE id=?').run(Math.max(0, Math.trunc(Number(req.body.categoryCap))),ev.id);
   db.prepare(`
@@ -546,6 +549,7 @@ app.put('/api/v1/events/:id', requireAuth, requireRole('ORGANIZER'), (req, res) 
     imageUrl?.trim() || ev.image_url, visibility, req.body.category?.trim() || ev.category, ev.id
   );
 
+    if (nextLayout?.entryGate?.trim()) db.prepare("UPDATE passes SET entry_gate=? WHERE event_id=? AND status='ACTIVE'").run(nextLayout.entryGate,ev.id);
     return applyChange(ev);
   });
   res.json({ event: { ...updated, layout: parseLayout(updated.layout_json, updated.total_stalls) } });
@@ -686,7 +690,7 @@ app.post('/api/v1/passes', requireAuth, requireRole('CUSTOMER'), async (req, res
 
   if (!accepting(event)) return res.status(409).json({ error: 'This event is closed.' });
   const tierKey = PASS_TIERS[passType] ? passType : 'GENERAL';
-  const tier = PASS_TIERS[tierKey];
+  const tier = { ...PASS_TIERS[tierKey], gate: parseLayout(event.layout_json,event.total_stalls).entryGate || 'Main gate' };
   const amount = Math.round(event.pass_price * tier.mult);
   const passCode = generatePassCode();
 
@@ -719,38 +723,22 @@ app.post('/api/v1/passes', requireAuth, requireRole('CUSTOMER'), async (req, res
 
 app.get('/api/v1/passes/mine', requireAuth, requireRole('CUSTOMER'), async (req, res) => {
   const rows = db.prepare(`
-    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url, e.total_stalls, e.layout_json,
+    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url, e.total_stalls, e.layout_json, e.status AS event_status, e.visibility,
       e.organizer_id, u.full_name AS organizer_name, u.organization_name AS organizer_org
     FROM passes p JOIN events e ON e.id = p.event_id JOIN users u ON u.id = e.organizer_id
     WHERE p.customer_id = ? ORDER BY p.created_at DESC
   `).all(req.user.id);
   const passes = await Promise.all(rows.map(async (p) => {
     const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${p.pass_code}`;
-    const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 280, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
+    const qrDataUrl = p.status==='ACTIVE' && !p.checked_in && accepting({visibility:p.visibility,status:p.event_status,end_date:p.end_date}) && await QRCode.toDataURL(verifyUrl, { width: 280, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
     return { ...p, booths: booths(p.event_id), layout: parseLayout(p.layout_json, p.total_stalls), qrDataUrl };
   }));
   res.json({ passes });
 });
 
-app.get('/api/v1/verify/:passCode', requireAuth, requireRole('ORGANIZER', 'ADMIN'), async (req, res) => {
-  const code = String(req.params.passCode || '').trim().toUpperCase();
-  const pass = db.prepare(`
-    SELECT p.*, e.title AS event_title, e.city, e.state, e.venue, e.start_date, e.end_date, e.heritage_theme, e.image_url,
-      e.organizer_id, u.full_name AS organizer_name, u.organization_name AS organizer_org
-    FROM passes p JOIN events e ON e.id = p.event_id JOIN users u ON u.id = e.organizer_id
-    WHERE UPPER(p.pass_code) = ?
-  `).get(code);
-  if (!pass) return res.status(404).json({ valid: false, error: 'Pass ID not found in MelaMitra registry.' });
-  if (req.user.role === 'ORGANIZER' && pass.organizer_id !== req.user.id) {
-    return res.status(403).json({
-      valid: false,
-      error: 'Access denied: Only the organizer who hosted this event can verify this QR pass.',
-    });
-  }
-  const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${pass.pass_code}`;
-  const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 260, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
-  res.json({ valid: pass.status !== 'CANCELLED', pass: { ...pass, qrDataUrl } });
-});
+gateRoutes(app, requireAuth, requireRole);
+app.get('/api/v1/verify/:passCode', requireAuth, requireRole('ORGANIZER','ADMIN'), (req,res) =>
+  inspect(req.params.passCode,req.user,req.query.eventId,res));
 
 // Customer cancels their own pass (before check-in)
 app.patch('/api/v1/passes/:id/cancel', requireAuth, requireRole('CUSTOMER'), (req, res) => {
@@ -759,29 +747,15 @@ app.patch('/api/v1/passes/:id/cancel', requireAuth, requireRole('CUSTOMER'), (re
   if (row.customer_id !== req.user.id) {
     return res.status(403).json({ error: 'You can only cancel your own passes.' });
   }
-  if (row.checked_in) {
+  if (row.admitted) {
     return res.status(400).json({ error: 'Checked-in passes cannot be cancelled.' });
   }
   db.prepare("UPDATE passes SET status = 'CANCELLED' WHERE id = ?").run(row.id);
   res.json({ ok: true, status: 'CANCELLED' });
 });
 
-app.post('/api/v1/verify/:passCode/checkin', requireAuth, requireRole('ORGANIZER', 'ADMIN'), (req, res) => {
-  const code = String(req.params.passCode || '').trim().toUpperCase();
-  const pass = db.prepare('SELECT p.*, e.organizer_id FROM passes p JOIN events e ON e.id = p.event_id WHERE UPPER(p.pass_code) = ?').get(code);
-  if (!pass) return res.status(404).json({ error: 'Pass not found.' });
-  if (req.user.role === 'ORGANIZER' && pass.organizer_id !== req.user.id) {
-    return res.status(403).json({ error: 'You can only check in attendees for your own hosted events.' });
-  }
-  if (pass.status === 'CANCELLED') {
-    return res.status(400).json({ error: 'Cannot check in: this pass has been CANCELLED.' });
-  }
-  if (pass.checked_in) {
-    return res.status(409).json({ error: `Already checked in at ${pass.checked_in_at || 'earlier'}.` });
-  }
-  db.prepare("UPDATE passes SET checked_in = 1, checked_in_at = datetime('now') WHERE id = ?").run(pass.id);
-  res.json({ pass: db.prepare('SELECT * FROM passes WHERE id = ?').get(pass.id) });
-});
+app.post('/api/v1/verify/:passCode/checkin', requireAuth, requireRole('ORGANIZER','ADMIN'), (req,res) =>
+  admit(req.params.passCode,req.user,req.body || {},res));
 
 // ---------- Organizer Dashboard (ONLY their own hosted events!) ----------
 app.get('/api/v1/organizer/overview', requireAuth, requireRole('ORGANIZER'), (req, res) => {
@@ -973,10 +947,10 @@ app.patch('/api/v1/admin/passes/:id', requireAuth, requireAdminPerm('MANAGE_STAL
   const { status, checkedIn } = req.body || {};
   const row = db.prepare('SELECT * FROM passes WHERE id = ?').get(Number(req.params.id));
   if (!row) return res.status(404).json({ error: 'Pass not found.' });
-  const nextStatus = status || row.status;
-  const nextCheck = checkedIn !== undefined ? (checkedIn ? 1 : 0) : row.checked_in;
-  db.prepare('UPDATE passes SET status = ?, checked_in = ? WHERE id = ?').run(nextStatus, nextCheck, row.id);
-  logAudit(req.user, 'UPDATE_PASS_STATUS', 'PASS', row.id, `Pass ${row.pass_code} -> status=${nextStatus}, checked_in=${nextCheck}`);
+  if (checkedIn) return admit(row.pass_code,req.user,req.body,res);
+  if (row.admitted || status !== 'CANCELLED') return res.status(409).json({error:'Only unused passes can be cancelled.'});
+  db.prepare("UPDATE passes SET status='CANCELLED' WHERE id=?").run(row.id);
+  logAudit(req.user, 'CANCEL_PASS', 'PASS', row.id, 'Cancelled pass');
   res.json({ ok: true });
 });
 

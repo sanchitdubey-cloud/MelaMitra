@@ -313,6 +313,7 @@ export function initDatabase() {
   safeAddColumn('events', 'copied_start', "TEXT");
   safeAddColumn('stall_registrations', 'stage', "TEXT NOT NULL DEFAULT ''");
   safeAddColumn('events', 'category_cap', "INTEGER NOT NULL DEFAULT 0");
+  safeAddColumn('passes', 'admitted', "INTEGER NOT NULL DEFAULT 0");
   // Performance indexes for foreign keys and hot filters
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);

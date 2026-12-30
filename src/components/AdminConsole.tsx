@@ -513,8 +513,8 @@ export function AdminConsole({
                       <td className="py-2.5 pr-3">{p.event_title}</td>
                       <td className="py-2.5 pr-3">{p.status || 'ACTIVE'} {p.checked_in ? '· IN' : ''}</td>
                       <td className="py-2.5 flex gap-1.5">
-                        <button onClick={() => handlePassStatus(p.id, { checkedIn: true })} className="rounded bg-[#0D7A5F] p-1 text-white" title="Check In"><CheckCircle2 className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => handlePassStatus(p.id, { status: 'CANCELLED' })} className="rounded bg-red-600 p-1 text-white" title="Cancel"><XCircle className="h-3.5 w-3.5" /></button>
+                        <button disabled={!!p.checked_in || p.status==='CANCELLED'} onClick={() => handlePassStatus(p.id, { checkedIn: true })} className="rounded bg-[#0D7A5F] p-1 text-white" title="Check In"><CheckCircle2 className="h-3.5 w-3.5" /></button>
+                        <button disabled={!!p.admitted || p.status==='CANCELLED'} onClick={() => handlePassStatus(p.id, { status: 'CANCELLED' })} className="rounded bg-red-600 p-1 text-white" title="Cancel"><XCircle className="h-3.5 w-3.5" /></button>
                       </td>
                     </tr>
                   ))}

@@ -95,3 +95,29 @@ test('floor preference, power and capacity are preserved',async()=>{
   const b=await apply(event.id,maker2,{needsPower:true});
   await decision(b.id,'APPROVED',{},409);
 });
+
+test('gate staff check in a family in two groups, never twice',async()=>{
+  const event=await create({layout:{floors:[{id:'G',name:'Ground',stalls:2}],entryGate:'West door'}});
+  const pass=await book(event.id,'FAMILY');
+  assert.equal(pass.entry_gate,'West door');
+  const staff=await signup('ORGANIZER','Gate');
+  await api('events/'+event.id+'/staff',org,'POST',{email:staff.user.email});
+  const url='verify/'+pass.pass_code;
+  assert.equal((await api(url+'?eventId=999',staff)).decision,'Wrong event');
+  assert.equal((await api(url+'/checkin',staff,'POST',{count:2})).remaining,2);
+  await api(url+'/checkin',org,'POST',{count:3},409);
+  await api('admin/passes/'+pass.id,admin,'PATCH',{checkedIn:true,count:2});
+  const result=await api(url,org);
+  assert.equal(result.valid,false);
+  assert.ok(result.pass.checked_in_at);
+  await api(url+'/checkin',org,'POST',{},409);
+  assert.equal((await api('gates',staff)).events[0].arrivals,4);
+});
+
+test('cancelled wallet has no active QR and wrong-day entry is stopped',async()=>{
+  const event=await create({startDate:'2099-01-05'});
+  const p=await book(event.id);
+  await api('verify/'+p.pass_code+'/checkin',org,'POST',{},409);
+  await api('passes/'+p.id+'/cancel',visitor,'PATCH',{});
+  assert.ok(!(await api('passes/mine',visitor)).passes.find(row=>row.id===p.id).qrDataUrl);
+});

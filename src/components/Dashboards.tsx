@@ -253,6 +253,14 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
     setRejectReason('');
   };
 
+  const staff = async (id:number,remove:boolean) => {
+    const email = prompt('Email of another registered organizer for gate duty');
+    if (!email) return;
+    try {
+      await apiFetch('/api/v1/events/'+id+'/staff',{method:'POST',body:JSON.stringify({email,remove})});
+      onToast(remove?'Gate access removed':'Gate staff added');
+    } catch (e:any) {onToast(e.message,'error');}
+  };
   const handleDuplicateEvent = async (id: number) => {
     try {
       await apiFetch(`/api/v1/events/${id}/duplicate`, { method: 'POST' });
@@ -466,6 +474,10 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                         className="mt-1 w-full rounded-xl border p-3" value={editingEvent[key]}
                         onChange={e => setEditingEvent({ ...editingEvent, [key]: e.target.value })} />
                     </label>)}
+                </div>
+                <div className="flex gap-3 text-sm">
+                  <button type="button" className="font-bold text-emerald-800" onClick={()=>staff(editingEvent.id,false)}>Add gate staff</button>
+                  <button type="button" onClick={()=>staff(editingEvent.id,true)}>Remove gate staff</button>
                 </div>
                 {/* Banner Photo Editor */}
                 <div className="space-y-2">
@@ -779,7 +791,7 @@ export function Dashboards({ user, onToast, scrollToNotifs = 0, onCountsChange }
                         <Layers className="h-3.5 w-3.5" />
                         {openPassLayoutId === p.id ? 'Hide Venue Floor Layout' : 'View Venue Floor Layout'}
                       </button>
-                      {!p.checked_in && p.status !== 'CANCELLED' && (
+                      {!p.admitted && p.status !== 'CANCELLED' && (
                         <button
                           type="button"
                           onClick={() => handleCancelPass(p.id)}

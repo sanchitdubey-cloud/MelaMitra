@@ -1,118 +1,114 @@
-import { useEffect, useState, FormEvent } from 'react';
-import { CheckCircle2, QrCode, Search, ShieldAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, QrCode } from 'lucide-react';
 import { apiFetch } from '../api';
-import { PassIdCard } from './PassIdCard';
 import type { FestivalPass, User } from '../types';
 
-interface VerifyPassViewProps {
-  user: User | null;
-  initialCode?: string;
-  onToast: (msg: string, type?: 'success' | 'error') => void;
-}
+interface Gate { id:number; title:string; arrivals:number; reserved:number }
+interface Result { valid:boolean; decision:string; remaining:number; pass:FestivalPass }
+interface Props { user:User|null; initialCode?:string; onToast:(msg:string,type?:'success'|'error')=>void }
 
-export function VerifyPassView({ user, initialCode = '', onToast }: VerifyPassViewProps) {
-  const [code, setCode] = useState(initialCode || 'MM-PASS-2026-K8R4M2');
-  const [pass, setPass] = useState<FestivalPass | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+export function VerifyPassView({initialCode='',onToast}: Props) {
+  const [code,setCode]=useState(initialCode);
+  const [events,setEvents]=useState<Gate[]>([]);
+  const [eventId,setEventId]=useState('');
+  const [result,setResult]=useState<Result|null>(null);
+  const [count,setCount]=useState(1);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [camera,setCamera]=useState(false);
+  const video=useRef<HTMLVideoElement>(null);
+  const request=useRef(0);
+  const current=events.find(e=>String(e.id)===eventId);
 
-  const runVerify = async (target: string) => {
-    const clean = target.trim();
-    if (!clean) return;
-    setError('');
-    setPass(null);
-    setLoading(true);
+  useEffect(()=>{
+    const refresh=()=>apiFetch('/api/v1/gates').then(d=>setEvents(d.events)).catch(()=>setError('Could not refresh attendance.'));
+    refresh();
+    const timer=setInterval(refresh,15000);
+    return ()=>clearInterval(timer);
+  },[]);
+
+  async function verify(value:string) {
+    const key=value.split('#verify/').pop()?.trim().toUpperCase();
+    if (!key) return;
+    const seq=++request.current;
+    setBusy(true); setCode(key); setResult(null); setError('');
     try {
-      const data = await apiFetch<{ valid: boolean; pass: FestivalPass }>(`/api/v1/verify/${encodeURIComponent(clean)}`);
-      setPass(data.pass);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+      const data=await apiFetch<Result>('/api/v1/verify/'+encodeURIComponent(key)+'?eventId='+eventId);
+      if(seq!==request.current) return;
+      setResult(data);
+      setCount(data.remaining);
+      if (!eventId) setEventId(String(data.pass.event_id));
+    } catch(e:any){ if(seq===request.current) setError(e.message); }
+    finally { if(seq===request.current) setBusy(false); }
+  }
+  useEffect(()=>{ if(initialCode) verify(initialCode); },[initialCode]);
 
-  useEffect(() => {
-    if (initialCode) {
-      setCode(initialCode);
-      runVerify(initialCode);
-    }
-  }, [initialCode]);
+  useEffect(()=>{
+    if(!camera) return;
+    let active=true;
+    let stream:MediaStream|undefined;
+    let timer:number;
+    const run=async()=>{
+      try {
+        const Detector=(window as any).BarcodeDetector;
+        if(!Detector) throw new Error();
+        const scanner=new Detector({formats:['qr_code']});
+        stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
+        if(!active || !video.current){ stream.getTracks().forEach(t=>t.stop()); return; }
+        video.current.srcObject=stream;
+        await video.current.play();
+        while(active && video.current){
+          const hits=await scanner.detect(video.current);
+          if(active && hits[0]) { setCamera(false); verify(hits[0].rawValue); return; }
+          await new Promise(resolve=>{timer=window.setTimeout(resolve,200);});
+        }
+      } catch { if(active){ setError('Camera unavailable. Use your phone camera to open the QR link or enter the pass ID.'); setCamera(false); } }
+    };
+    run();
+    return ()=>{ active=false; clearTimeout(timer); stream?.getTracks().forEach(t=>t.stop()); };
+  },[camera,eventId]);
 
-  const handleVerify = async (e: FormEvent) => {
-    e.preventDefault();
-    runVerify(code);
-  };
-
-  const handleCheckIn = async () => {
-    if (!pass) return;
+  async function checkIn() {
+    if(!result?.valid || busy) return;
+    setBusy(true);
     try {
-      await apiFetch(`/api/v1/verify/${pass.pass_code}/checkin`, { method: 'POST' });
-      setPass({ ...pass, checked_in: 1 });
-      onToast(`${pass.holder_name} checked in successfully!`, 'success');
-    } catch (err: any) {
-      onToast(err.message, 'error');
-    }
-  };
+      const data=await apiFetch<Result>('/api/v1/verify/'+result.pass.pass_code+'/checkin',{
+        method:'POST',body:JSON.stringify({count,eventId}),
+      });
+      setEvents(rows=>rows.map(e=>e.id===data.pass.event_id?{...e,arrivals:e.arrivals+count}:e));
+      setResult(null); setCode('');
+      onToast('Checked in '+count+' · '+data.pass.holder_name);
+    } catch(e:any){setError(e.message);setResult(null);}
+    finally {setBusy(false);}
+  }
 
-  return (
-    <section className="min-h-screen bg-jali pt-28 pb-24 px-6">
-      <div className="mx-auto max-w-3xl text-center">
-        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#171933] text-[#F4D06F] shadow-lg">
-          <QrCode className="h-7 w-7" />
-        </div>
-        <h1 className="mt-4 font-display text-3xl sm:text-5xl text-[#171933]">
-          Verify Digital <span className="text-saffron-gradient">ID Pass</span>
-        </h1>
-        <p className="mt-2 text-sm text-[#171933]/70">
-          Enter any MelaMitra Unique Pass ID (try <code className="font-mono-code font-bold text-[#E85D04]">MM-PASS-2026-K8R4M2</code>) or scan a pass QR code to verify authenticity at entry gates.
-        </p>
-
-        <form onSubmit={handleVerify} className="mt-8 flex flex-col sm:flex-row gap-3 max-w-xl mx-auto">
-          <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#171933]/45" />
-            <input
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="MM-PASS-2026-XXXXXX"
-              className="w-full rounded-full border-2 border-[#D4A037]/40 bg-white pl-10 pr-4 py-3 text-sm font-mono-code uppercase"
-            />
-          </div>
-          <button disabled={loading} className="rounded-full bg-gradient-to-r from-[#E85D04] to-[#FF8A00] px-7 py-3 text-sm font-extrabold text-white shadow-lg">
-            {loading ? 'Checking...' : 'Verify Pass'}
-          </button>
-        </form>
-
-        {error && (
-          <div className="mt-8 inline-flex items-center gap-2 rounded-2xl border border-red-300 bg-red-50 px-5 py-3 text-sm font-semibold text-red-700">
-            <ShieldAlert className="h-5 w-5" /> {error}
-          </div>
-        )}
-
-        {pass && (
-          <div className="mt-10 flex flex-col items-center">
-            {pass.status === 'CANCELLED' ? (
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-red-100 border border-red-300 px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-red-800">
-                <ShieldAlert className="h-4 w-4" /> Pass Cancelled — Deny Entry
-              </div>
-            ) : (
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-emerald-100 border border-emerald-300 px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-emerald-800">
-                <CheckCircle2 className="h-4 w-4" /> Authentic Pass Verified
-              </div>
-            )}
-            <PassIdCard pass={pass} />
-            {(user?.role === 'ORGANIZER' || user?.role === 'ADMIN') && !pass.checked_in && pass.status !== 'CANCELLED' && (
-              <button
-                onClick={handleCheckIn}
-                className="mt-6 rounded-full bg-[#0D7A5F] px-7 py-3 text-sm font-extrabold text-white shadow-lg hover:bg-emerald-700 transition"
-              >
-                Mark Attendee Checked In
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
-  );
+  return <section className="min-h-screen bg-jali px-4 py-32">
+    <div className="mx-auto max-w-xl space-y-5 rounded-3xl bg-white p-6 shadow-lg">
+      <div className="flex items-center gap-3"><QrCode size={36}/><h1 className="font-serif-editorial text-3xl font-bold">Gate check-in</h1></div>
+      <select aria-label="Festival" disabled={busy} value={eventId} onChange={e=>{setEventId(e.target.value);setResult(null);}} className="w-full rounded-xl border p-3">
+        <option value="">Select festival or scan a pass</option>
+        {events.map(e=><option key={e.id} value={e.id}>{e.title} · {e.arrivals} of {e.reserved} arrived</option>)}
+      </select>
+      {current && <p className="text-sm">{current.arrivals} attendees admitted · {current.reserved} places reserved</p>}
+      <form onSubmit={e=>{e.preventDefault();verify(code);}} className="flex gap-2">
+        <input disabled={busy||camera} className="min-w-0 flex-1 rounded-xl border px-3" placeholder="Pass ID or QR link" required value={code} onChange={e=>{setCode(e.target.value);setResult(null);}}/>
+        <button disabled={busy||camera} className="rounded-xl bg-[#171933] p-3 font-bold text-white">Verify</button>
+      </form>
+      <button disabled={busy} onClick={()=>{setResult(null);setError('');setCamera(!camera);}} className="flex gap-2 font-bold text-emerald-800"><Camera/>{camera?'Stop camera':'Scan QR with camera'}</button>
+      {camera && <video ref={video} muted playsInline className="w-full rounded-xl"/>}
+      {error && <p role="alert" className="text-red-800">{error}</p>}
+      {result && <div role="status" className={'space-y-3 rounded-xl p-5 '+(result.valid?'bg-emerald-50 text-emerald-950':'bg-red-50 text-red-950')}>
+        <h2 className="text-2xl font-bold">{result.decision}</h2>
+        <p>{result.pass.holder_name} · {result.pass.event_title}</p>
+        <p>{result.pass.entry_gate} · {result.pass.start_date} – {result.pass.end_date}</p>
+        {result.pass.checked_in_at && <p>Last entry · {new Date(result.pass.checked_in_at.replace(' ','T')+'Z').toLocaleString('en-IN')}</p>}
+        {result.valid && <div className="flex gap-2">
+          <select aria-label="Group size" className="rounded-lg border p-2" value={count} onChange={e=>setCount(Number(e.target.value))}>
+            {Array.from({length:result.remaining},(_,i)=><option key={i} value={i+1}>{i+1} of {result.remaining}</option>)}
+          </select>
+          <button disabled={busy} onClick={checkIn} className="rounded-xl bg-emerald-800 px-4 py-3 font-bold text-white disabled:opacity-50">Check in {count}</button>
+        </div>}
+      </div>}
+    </div>
+  </section>;
 }

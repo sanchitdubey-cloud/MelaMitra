@@ -173,6 +173,12 @@ export function PassIdCard({ pass }: PassIdCardProps) {
   const [isPrinting, setIsPrinting] = useState(false);
   const tier = TIER_STYLES[pass.pass_type] || TIER_STYLES.GENERAL;
 
+  if (!pass.qrDataUrl || pass.status==='CANCELLED' || pass.checked_in) {
+    return <div className="rounded-2xl border bg-stone-100 p-5 text-left">
+      <strong>{pass.event_title}</strong><p>{pass.start_date} · {pass.venue}</p>
+      <p className="mt-2 font-bold">{pass.status==='CANCELLED' || pass.event_status==='CANCELLED'?'Cancelled':pass.checked_in?'Already used':'Event closed'}</p>
+    </div>;
+  }
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
     navigator.clipboard?.writeText(pass.pass_code);
@@ -225,6 +231,10 @@ export function PassIdCard({ pass }: PassIdCardProps) {
         </div>
       )}
 
+      <div className="text-center text-sm print:hidden">
+        {pass.pass_type === 'FAMILY' && <p>{4-(pass.admitted || 0)} of 4 entries remaining</p>}
+        <a className="font-bold text-emerald-800 underline" href={pass.qrDataUrl} download={pass.pass_code+'.png'}>Download QR for offline entry</a>
+      </div>
       {/* Action Buttons */}
       <div className="mt-4 flex flex-wrap justify-center items-center gap-2.5 print:hidden">
         <button
