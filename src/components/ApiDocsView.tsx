@@ -1,6 +1,7 @@
 import { Code2, Play } from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch } from '../api';
+import { getErrorMessage } from '../utils/errors';
 
 const ENDPOINTS = [
   { method: 'GET', path: '/api/v1/health', desc: 'Service health check & timestamp' },
@@ -23,8 +24,8 @@ export function ApiDocsView() {
     try {
       const data = await apiFetch(p);
       setOutput(JSON.stringify(data, null, 2));
-    } catch (err: any) {
-      setOutput(`Error: ${err.message}`);
+    } catch (err: unknown) {
+      setOutput(`Error: ${getErrorMessage(err)}`);
     } finally {
       setTesting('');
     }

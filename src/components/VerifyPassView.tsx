@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, QrCode } from 'lucide-react';
 import { apiFetch } from '../api';
+import { getErrorMessage } from '../utils/errors';
 import type { FestivalPass, User } from '../types';
 
 interface Gate {
@@ -36,7 +37,7 @@ export function VerifyPassView({ initialCode = '', onToast }: Props) {
 
   useEffect(() => {
     const refresh = () =>
-      apiFetch('/api/v1/gates')
+      apiFetch<{ events: Gate[] }>('/api/v1/gates')
         .then((d) => setEvents(d.events))
         .catch(() => setError('Could not refresh attendance.'));
     refresh();
@@ -58,8 +59,8 @@ export function VerifyPassView({ initialCode = '', onToast }: Props) {
       setResult(data);
       setCount(data.remaining);
       if (!eventId) setEventId(String(data.pass.event_id));
-    } catch (e: any) {
-      if (seq === request.current) setError(e.message);
+    } catch (e: unknown) {
+      if (seq === request.current) setError(getErrorMessage(e));
     } finally {
       if (seq === request.current) setBusy(false);
     }
@@ -125,8 +126,8 @@ export function VerifyPassView({ initialCode = '', onToast }: Props) {
       setResult(null);
       setCode('');
       onToast('Checked in ' + count + ' · ' + data.pass.holder_name);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e));
       setResult(null);
     } finally {
       setBusy(false);

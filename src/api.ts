@@ -1,15 +1,28 @@
-const TOKEN_KEY = 'utsavhaat_token';
+import { LEGACY_TOKEN_KEY, TOKEN_KEY, exportFilename } from './utils/brand';
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) return token;
+  const legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
+  if (legacy) {
+    localStorage.setItem(TOKEN_KEY, legacy);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+    return legacy;
+  }
+  return null;
 }
 
 export function setToken(token: string | null) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  }
 }
 
-export async function apiFetch<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -18,14 +31,16 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(path, { ...options, headers });
-  const data = await res.json().catch(() => ({}));
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
   }
   return data as T;
 }
 
-export async function downloadCsv(type: 'events' | 'stalls' | 'passes' | 'users' | 'audit' | 'notifications') {
+export type CsvExportType = 'events' | 'stalls' | 'passes' | 'users' | 'audit' | 'notifications';
+
+export async function downloadCsv(type: CsvExportType) {
   const token = getToken();
   const res = await fetch(`/api/v1/export/${type}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -35,7 +50,7 @@ export async function downloadCsv(type: 'events' | 'stalls' | 'passes' | 'users'
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `melamitra-${type}.csv`;
+  a.download = exportFilename(type);
   document.body.appendChild(a);
   a.click();
   a.remove();
