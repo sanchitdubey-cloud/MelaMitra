@@ -17,7 +17,7 @@ import {
   initDatabase,
   logAudit,
 } from './db.js';
-import { isBrevoConfigured, sendNotification } from './notify.js';
+import { isBrevoConfigured, sendNotification, flushNotifications } from './notify.js';
 
 import { initInventory, importInventory, syncBooths, booths, changeBooth, decide, validateLayout } from './inventory.js';
 import { initAdmission, gateRoutes, inspect, admit } from './admission.js';
@@ -218,8 +218,8 @@ app.get('/api/v1/settings', (_req, res) => {
 app.get('/api/v1/stats', (_req, res) => {
   res.json({
     totalEvents: db.prepare(`SELECT COUNT(*) AS c FROM events e WHERE ${liveSql}`).get().c,
-    totalStalls: db.prepare("SELECT COUNT(*) AS c FROM stall_registrations WHERE status = 'APPROVED'").get().c,
-    totalPasses: db.prepare("SELECT COUNT(*) AS c FROM passes WHERE status = 'ACTIVE'").get().c,
+    totalStalls: db.prepare(`SELECT COUNT(*) AS c FROM stall_registrations s JOIN events e ON e.id=s.event_id WHERE s.status='APPROVED' AND ${liveSql}`).get().c,
+    totalPasses: db.prepare(`SELECT COUNT(*) AS c FROM passes p JOIN events e ON e.id=p.event_id WHERE p.status='ACTIVE' AND ${liveSql}`).get().c,
     totalStates: db.prepare(`SELECT COUNT(DISTINCT state) AS c FROM events e WHERE ${liveSql}`).get().c,
   });
 });
@@ -347,7 +347,7 @@ app.post('/api/v1/auth/forgot-password', rateLimitAuth(8, 60_000), async (req, r
     name: user.full_name,
     subject: `MelaMitra — Password Reset OTP (${user.role})`,
     body: `Namaste ${user.full_name},\nYour 6-digit password reset OTP for your ${user.role} account is: ${otp}\nThis code expires in 30 minutes.`,
-  });
+  }, { immediate:true });
 
   res.json({
     message: mailResult.channel === 'BREVO_HTTPS'
@@ -401,7 +401,7 @@ app.get('/api/v1/events', optionalAuth, (req, res) => {
   }
   if (req.query.from) {where.push('e.end_date >= ?');params.push(req.query.from);}
   if (req.query.to) {where.push('e.start_date <= ?');params.push(req.query.to);}
-  if (req.query.available==='1') where.push(`EXISTS (SELECT 1 FROM booths b WHERE b.event_id=e.id AND b.blocked=0
+  if (req.query.available==='1') where.push(`e.inventory_review=0 AND (e.deadline IS NULL OR e.deadline='' OR e.deadline>=date('now','+330 minutes')) AND EXISTS (SELECT 1 FROM booths b WHERE b.event_id=e.id AND b.blocked=0
     AND NOT EXISTS (SELECT 1 FROM stall_registrations s WHERE s.event_id=e.id AND s.stall_number=b.label AND s.status='APPROVED'))`);
   if (req.query.lat && req.query.lng) {
     const lat=Number(req.query.lat), lng=Number(req.query.lng);
@@ -793,7 +793,7 @@ app.get('/api/v1/passes/mine', requireAuth, requireRole('CUSTOMER'), async (req,
   `).all(req.user.id);
   const passes = await Promise.all(rows.map(async (p) => {
     const verifyUrl = `${process.env.APP_BASE_URL || 'http://localhost:3001'}/#verify/${p.pass_code}`;
-    const qrDataUrl = p.status==='ACTIVE' && !p.checked_in && accepting({visibility:p.visibility,status:p.event_status,end_date:p.end_date}) && await QRCode.toDataURL(verifyUrl, { width: 280, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } });
+    const qrDataUrl = p.status==='ACTIVE' && !p.checked_in && accepting({visibility:p.visibility,status:p.event_status,end_date:p.end_date}) ? await QRCode.toDataURL(verifyUrl, { width: 280, margin: 1, color: { dark: '#171933', light: '#FBF6EC' } }) : undefined;
     return { ...p, booths: booths(p.event_id), layout: parseLayout(p.layout_json, p.total_stalls), qrDataUrl };
   }));
   res.json({ passes });
@@ -1101,6 +1101,7 @@ if (fs.existsSync(distDir)) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) app.listen(PORT, () => {
+  setInterval(()=>flushNotifications().catch(e=>console.error('Notification worker',e.message)), 5000).unref();
   releaseScheduled();
   setInterval(releaseScheduled, 60_000).unref();
   sendReminders();

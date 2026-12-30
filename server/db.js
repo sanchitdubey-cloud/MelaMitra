@@ -328,6 +328,8 @@ export function initDatabase() {
   safeAddColumn('events', 'deadline', "TEXT");
   safeAddColumn('notifications', 'read_at', "TEXT");
   safeAddColumn('events', 'inventory_review', "INTEGER NOT NULL DEFAULT 0");
+  safeAddColumn('notifications', 'attempts', "INTEGER NOT NULL DEFAULT 0");
+  safeAddColumn('notifications', 'retry_at', "TEXT");
   // Performance indexes for foreign keys and hot filters
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);

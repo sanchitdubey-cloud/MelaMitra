@@ -21,7 +21,7 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-export async function sendNotification({ to, name = '', subject, body }) {
+async function deliver({ to, name = '', subject, body }) {
   let channel = 'EMAIL_LOG';
   let status = 'LOGGED_NO_API_KEY';
 
@@ -33,6 +33,7 @@ export async function sendNotification({ to, name = '', subject, body }) {
     try {
       const resp = await fetch(BREVO_API_URL, {
         method: 'POST',
+        signal: AbortSignal.timeout(12000),
         headers: {
           accept: 'application/json',
           'content-type': 'application/json',
@@ -76,14 +77,33 @@ export async function sendNotification({ to, name = '', subject, body }) {
       status = 'FALLBACK_NETWORK_ERROR';
       console.warn(`[MelaMitra Email] Brevo request failed: ${err?.message || err}`);
     }
-  } else {
-    console.log(`[MelaMitra Email NO-OP] Set BREVO_API_KEY in .env to send live emails. Logged: "${subject}" -> ${to}`);
   }
-
-  db.prepare(`
-    INSERT INTO notifications (recipient_email, recipient_name, channel, subject, body, status)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(to, name, channel, subject, body, status);
-
   return { channel, status };
+}
+
+// Persist once inside the calling transaction. A single server worker delivers queued email.
+export async function sendNotification(message, { immediate=false }={}) {
+  const { to,name='',subject,body }=message;
+  const receipt=immediate ? await deliver(message) :
+    isBrevoConfigured() ? {channel:'EMAIL_LOG',status:'QUEUED'} : {channel:'EMAIL_LOG',status:'LOGGED_NO_API_KEY'};
+  db.prepare(`INSERT INTO notifications(recipient_email,recipient_name,channel,subject,body,status)
+    VALUES (?,?,?,?,?,?)`).run(to,name,receipt.channel,subject,body,receipt.status);
+  return receipt;
+}
+
+let working=false;
+export async function flushNotifications(transport=deliver) {
+  if(working || (transport===deliver && !isBrevoConfigured())) return;
+  working=true;
+  try {
+    const rows=db.prepare(`SELECT * FROM notifications WHERE status='QUEUED'
+      AND (retry_at IS NULL OR retry_at<=datetime('now')) ORDER BY id LIMIT 12`).all();
+    for(const row of rows) {
+      const result=await transport({to:row.recipient_email,name:row.recipient_name,subject:row.subject,body:row.body});
+      const retry=result.channel!=='BREVO_HTTPS' && row.attempts<2;
+      db.prepare(`UPDATE notifications SET status=?,channel=?,attempts=attempts+1,
+        retry_at=CASE WHEN ? THEN datetime('now','+2 minutes') ELSE NULL END WHERE id=?`)
+        .run(retry?'QUEUED':result.status,result.channel,Number(retry),row.id);
+    }
+  } finally { working=false; }
 }

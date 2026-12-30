@@ -40,14 +40,18 @@ export function checkTransition(ev, status, visibility, start, end) {
 
 export function notifyParticipants(event, subject, body) {
   const people = db.prepare(`
-    SELECT DISTINCT u.email, u.full_name FROM users u WHERE u.id IN (
+    SELECT u.email, min(u.full_name) AS full_name FROM users u WHERE u.id IN (
       SELECT customer_id FROM passes WHERE event_id=? AND status='ACTIVE'
       UNION SELECT vendor_id FROM stall_registrations WHERE event_id=? AND status IN ('PENDING','APPROVED')
-    )`).all(event.id, event.id);
+    ) GROUP BY u.email`).all(event.id, event.id);
   for (const person of people) {
     void sendNotification({ to: person.email, name: person.full_name,
       subject: subject + ' · ' + event.title, body }).catch(e => console.error('Event notice failed', e.message));
   }
+}
+
+function gateLabel(event) {
+  try {return JSON.parse(event.layout_json).entryGate;} catch {return '';}
 }
 
 // Call from the same transaction as the change to the event.
@@ -56,8 +60,9 @@ export function applyChange(previous) {
   if (previous.status !== current.status && current.status === 'CANCELLED') {
     notifyParticipants(current, 'Festival cancelled', 'The organizer cancelled this festival. Please do not travel to the venue.');
     db.prepare("UPDATE passes SET status='CANCELLED' WHERE event_id=? AND checked_in=0").run(current.id);
-  } else if (previous.visibility === 'PUBLIC' && ['venue','city','state','start_date','end_date'].some(k => previous[k] !== current[k])) {
-    notifyParticipants(current, 'Festival details changed', current.venue + ', ' + current.city + ' · ' + current.start_date + ' to ' + current.end_date);
+  } else if (previous.visibility === 'PUBLIC' && (['venue','city','state','start_date','end_date','setup_time','teardown_time'].some(k => (previous[k]||'') !== (current[k]||'')) ||
+      gateLabel(previous)!==gateLabel(current))) {
+    notifyParticipants(current, 'Festival details changed', current.venue + ', ' + current.city + ' · ' + current.start_date + ' to ' + current.end_date+' · /events/'+current.slug);
   }
   return current;
 }

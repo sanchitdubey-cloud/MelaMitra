@@ -223,3 +223,19 @@ test('stall editing, duplication and category limits persist without copying ass
   assert.equal(copy.category_cap,1);
   assert.equal(db.prepare('SELECT count(*) n FROM stall_registrations WHERE event_id=?').get(copy.id).n,0);
 });
+
+test('a transient mail failure retries the same delivery without duplicating the inbox',async()=>{
+  const {sendNotification,flushNotifications}=await import('../server/notify.js');
+  process.env.BREVO_API_KEY='unused-in-this-test';
+  await sendNotification({to:'fixture@example.test',subject:'Gate change',body:'North gate'});
+  process.env.BREVO_API_KEY='';
+  const receipt=()=>db.prepare("SELECT * FROM notifications WHERE subject='Gate change'").all();
+  assert.equal(receipt()[0].status,'QUEUED');
+  await flushNotifications(async()=>({channel:'EMAIL_LOG_FALLBACK',status:'FALLBACK_NETWORK_ERROR'}));
+  assert.ok(receipt()[0].retry_at);
+  db.prepare("UPDATE notifications SET retry_at=NULL WHERE subject='Gate change'").run();
+  await flushNotifications(async()=>({channel:'BREVO_HTTPS',status:'SENT'}));
+  assert.equal(receipt().length,1);
+  assert.equal(receipt()[0].attempts,2);
+  assert.equal(receipt()[0].status,'SENT');
+});
