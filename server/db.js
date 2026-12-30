@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 
-const dbPath = path.resolve(process.cwd(), process.env.DB_PATH || './data/melamitra.db');
+const dbPath = process.env.DB_PATH === ':memory:' ? ':memory:' : path.resolve(process.cwd(), process.env.DB_PATH || './data/melamitra.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 export const db = new DatabaseSync(dbPath);
@@ -23,6 +23,11 @@ export const ALL_ADMIN_PERMISSIONS = [
 
 export const DEFAULT_SITE_SETTINGS = {
   brand_name: 'MelaMitra',
+  moderate_events: 'false',
+  announcement: '',
+  show_featured: 'true',
+  show_stats: 'true',
+  categories: 'Handloom & Textiles,Pottery & Decor,Spices & Wellness,Eco & Bamboo,Jewellery & Art,Multi-Craft Festival',
   hero_badge: 'MAKE IN INDIA · SWADESHI BRAND FESTIVAL',
   hero_title: 'Open the Gate to India’s Finest Makers',
   hero_subtitle: 'Where small businesses, master artisans, event organizers, and curious shoppers unite inside living heritage courtyards.',
@@ -309,6 +314,23 @@ export function initDatabase() {
   safeAddColumn('stall_registrations', 'rejection_reason', "TEXT NOT NULL DEFAULT ''");
   safeAddColumn('password_resets', 'role', "TEXT NOT NULL DEFAULT ''");
 
+  safeAddColumn('events', 'visibility', "TEXT NOT NULL DEFAULT 'PUBLIC'");
+  safeAddColumn('events', 'copied_start', "TEXT");
+  safeAddColumn('stall_registrations', 'stage', "TEXT NOT NULL DEFAULT ''");
+  safeAddColumn('events', 'category_cap', "INTEGER NOT NULL DEFAULT 0");
+  safeAddColumn('passes', 'admitted', "INTEGER NOT NULL DEFAULT 0");
+  safeAddColumn('events', 'latitude', "REAL");
+  safeAddColumn('events', 'longitude', "REAL");
+  safeAddColumn('users', 'review_state', "TEXT NOT NULL DEFAULT 'UNREVIEWED'");
+  safeAddColumn('events', 'publish_at', "TEXT");
+  safeAddColumn('events', 'setup_time', "TEXT");
+  safeAddColumn('events', 'teardown_time', "TEXT");
+  safeAddColumn('events', 'deadline', "TEXT");
+  safeAddColumn('notifications', 'read_at', "TEXT");
+  safeAddColumn('events', 'inventory_review', "INTEGER NOT NULL DEFAULT 0");
+  safeAddColumn('notifications', 'attempts', "INTEGER NOT NULL DEFAULT 0");
+  safeAddColumn('notifications', 'retry_at', "TEXT");
+  safeAddColumn('events', 'previous_event_id', "INTEGER REFERENCES events(id) ON DELETE SET NULL");
   // Performance indexes for foreign keys and hot filters
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_events_organizer ON events(organizer_id);
@@ -334,8 +356,10 @@ export function initDatabase() {
   const insertSetting = db.prepare('INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(DEFAULT_SITE_SETTINGS)) insertSetting.run(k, v);
 
-  seedIfEmpty();
-  ensureDemoAccounts();
+  if (process.env.SEED_DEMO === 'true' || (process.env.NODE_ENV !== 'production' && process.env.SEED_DEMO !== 'false')) {
+    seedIfEmpty();
+    ensureDemoAccounts();
+  }
 }
 
 /**

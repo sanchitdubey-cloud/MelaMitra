@@ -113,7 +113,7 @@ function CardBack({ pass }: { pass: FestivalPass }) {
       <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-[#E85D04] via-[#F4D06F] to-[#0D7A5F] mb-4" />
       <div className="flex items-center gap-2 text-[#E85D04]">
         <ShieldCheck className="h-5 w-5 shrink-0" />
-        <span className="text-[11px] font-extrabold uppercase tracking-[0.22em]">Make in India Verified</span>
+        <span className="text-[11px] font-extrabold uppercase tracking-[0.22em]">MelaMitra Festival Pass</span>
       </div>
       <h4 className="mt-2.5 font-serif-editorial text-xl font-bold leading-snug break-words">{pass.event_title}</h4>
       <p className="mt-1 text-xs text-[#171933]/75 break-words">{pass.venue}{pass.city ? `, ${pass.city}` : ''}</p>
@@ -173,6 +173,12 @@ export function PassIdCard({ pass }: PassIdCardProps) {
   const [isPrinting, setIsPrinting] = useState(false);
   const tier = TIER_STYLES[pass.pass_type] || TIER_STYLES.GENERAL;
 
+  if (!pass.qrDataUrl || pass.status==='CANCELLED' || pass.checked_in) {
+    return <div className="rounded-2xl border bg-stone-100 p-5 text-left">
+      <strong>{pass.event_title}</strong><p>{pass.start_date} · {pass.venue}</p>
+      <p className="mt-2 font-bold">{pass.status==='CANCELLED' || pass.event_status==='CANCELLED'?'Cancelled':pass.checked_in?'Already used':'Event closed'}</p>
+    </div>;
+  }
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
     navigator.clipboard?.writeText(pass.pass_code);
@@ -225,6 +231,10 @@ export function PassIdCard({ pass }: PassIdCardProps) {
         </div>
       )}
 
+      <div className="text-center text-sm print:hidden">
+        {pass.pass_type === 'FAMILY' && <p>{4-(pass.admitted || 0)} of 4 entries remaining</p>}
+        <a className="font-bold text-emerald-800 underline" href={pass.qrDataUrl} download={pass.pass_code+'.png'}>Download QR for offline entry</a>
+      </div>
       {/* Action Buttons */}
       <div className="mt-4 flex flex-wrap justify-center items-center gap-2.5 print:hidden">
         <button

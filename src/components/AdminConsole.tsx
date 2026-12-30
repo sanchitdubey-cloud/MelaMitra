@@ -10,7 +10,9 @@ import type {
   FestivalPass, NotificationItem, SiteSettings, StallRegistration, User,
 } from '../types';
 
+import { Operations } from './Operations';
 type AdminTab =
+  | 'operations'
   | 'dashboard'
   | 'banners'
   | 'events'
@@ -172,6 +174,7 @@ export function AdminConsole({
 
   const TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+    { id:'operations',label:'Operations',icon:ClipboardList },
     { id: 'banners', label: 'Banners & Photos', icon: ImageIcon },
     { id: 'events', label: 'Events', icon: Calendar },
     { id: 'users', label: 'Users', icon: Users },
@@ -211,9 +214,10 @@ export function AdminConsole({
   };
 
   const handleDeleteEvent = async (id: number) => {
+    if (!confirm('Archive this festival? Records will be kept and the festival will become read only.')) return;
     try {
       await apiFetch(`/api/v1/admin/events/${id}`, { method: 'DELETE' });
-      onToast('Event deleted.', 'success');
+      onToast('Event archived.', 'success');
       loadOverview();
     } catch (err: any) { onToast(err.message, 'error'); }
   };
@@ -235,8 +239,10 @@ export function AdminConsole({
   };
 
   const handleStallStatus = async (id: number, status: string) => {
+    const reason = status==='REJECTED' || stalls.find(s=>s.id===id)?.status==='REJECTED' ? prompt('Decision reason for the vendor') : '';
+    if (reason === null) return;
     try {
-      await apiFetch(`/api/v1/admin/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      await apiFetch(`/api/v1/admin/stalls/${id}`, { method: 'PATCH', body: JSON.stringify({ status, reason }) });
       onToast(`Stall updated -> ${status}.`, 'success');
       loadOverview();
     } catch (err: any) { onToast(err.message, 'error'); }
@@ -347,6 +353,7 @@ export function AdminConsole({
 
       {/* Main Content */}
       <main className="flex-1 p-5 sm:p-8 overflow-y-auto">
+        {tab==='operations' && <Operations events={events} users={users} manager={user} reload={loadOverview} toast={onToast}/>}
         {tab === 'dashboard' && (
           <div className="space-y-6">
             <h1 className="font-display text-3xl text-[#171933]">Admin Dashboard</h1>
@@ -426,12 +433,12 @@ export function AdminConsole({
                     <td className="py-3 pr-3">{ev.city}</td>
                     <td className="py-3 pr-3">{ev.approved_stalls || 0}/{ev.total_stalls}</td>
                     <td className="py-3 pr-3">
-                      <select value={ev.status} onChange={(e) => handleUpdateEventStatus(ev, e.target.value)} className="rounded-lg border border-[#D4A037]/40 px-2 py-1 text-[11px]">
+                      <span>{ev.visibility} </span><select disabled={ev.visibility !== 'PUBLIC'} value={ev.status} onChange={(e) => handleUpdateEventStatus(ev, e.target.value)} className="rounded-lg border border-[#D4A037]/40 px-2 py-1 text-[11px]">
                         <option>OPEN</option><option>UPCOMING</option><option>COMPLETED</option><option>CANCELLED</option>
                       </select>
                     </td>
                     <td className="py-3">
-                      <button onClick={() => handleDeleteEvent(ev.id)} className="text-red-600 hover:text-red-800"><Trash2 className="h-4 w-4" /></button>
+                      <button disabled={ev.visibility === 'ARCHIVED'} title="Archive event" onClick={() => handleDeleteEvent(ev.id)} className="text-red-600 hover:text-red-800"><Trash2 className="h-4 w-4" /></button>
                     </td>
                   </tr>
                 ))}
@@ -510,8 +517,8 @@ export function AdminConsole({
                       <td className="py-2.5 pr-3">{p.event_title}</td>
                       <td className="py-2.5 pr-3">{p.status || 'ACTIVE'} {p.checked_in ? '· IN' : ''}</td>
                       <td className="py-2.5 flex gap-1.5">
-                        <button onClick={() => handlePassStatus(p.id, { checkedIn: true })} className="rounded bg-[#0D7A5F] p-1 text-white" title="Check In"><CheckCircle2 className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => handlePassStatus(p.id, { status: 'CANCELLED' })} className="rounded bg-red-600 p-1 text-white" title="Cancel"><XCircle className="h-3.5 w-3.5" /></button>
+                        <button disabled={!!p.checked_in || p.status==='CANCELLED'} onClick={() => handlePassStatus(p.id, { checkedIn: true })} className="rounded bg-[#0D7A5F] p-1 text-white" title="Check In"><CheckCircle2 className="h-3.5 w-3.5" /></button>
+                        <button disabled={!!p.admitted || p.status==='CANCELLED'} onClick={() => handlePassStatus(p.id, { status: 'CANCELLED' })} className="rounded bg-red-600 p-1 text-white" title="Cancel"><XCircle className="h-3.5 w-3.5" /></button>
                       </td>
                     </tr>
                   ))}
@@ -528,6 +535,14 @@ export function AdminConsole({
               <button type="button" onClick={handleResetSettings} className="inline-flex items-center gap-1.5 rounded-full border border-[#171933]/20 px-4 py-1.5 text-xs font-bold"><RotateCcw className="h-3.5 w-3.5" /> Reset Defaults</button>
             </div>
 
+            <div className="grid gap-3 text-sm">
+              {(['moderate_events','show_featured','show_stats'] as const).map((k,i)=>
+                <label key={k}><input type="checkbox" checked={settings[k]==='true'} onChange={e=>setSettings({...settings,[k]:String(e.target.checked)})}/> {['Review events before publication','Show featured festivals','Show homepage statistics'][i]}</label>)}
+              <label>Platform announcement<input className="w-full rounded-xl border p-3" value={settings.announcement||''} onChange={e=>setSettings({...settings,announcement:e.target.value})}/></label>
+              <label>Categories, separated by commas. Use “Craft / Subcategory” for a speciality.
+                <textarea className="w-full rounded-xl border p-3" value={settings.categories||''} onChange={e=>setSettings({...settings,categories:e.target.value})}/>
+              </label>
+            </div>
             {/* Key Vendor Visibility Control */}
             <label className="flex items-center justify-between rounded-2xl bg-[#FFF8E7] border-2 border-[#D4A037] p-4 cursor-pointer">
               <div>
