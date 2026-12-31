@@ -2,6 +2,16 @@
 
 All notable changes to **MelaMitra** (`utsavhaat`) are documented in this file.
 
+## [4.0.0] — Phase 3 & 4: Homepage & Discovery Redesign
+### Added
+- Prominent immediate search bar directly in the homepage hero routing straight to `/events?q=...`.
+- Deep-linked **Explore by Category** cards routing straight to `/events?category=...`.
+- Unified `SkeletonGrid`, `EmptyState` (with **Clear all filters** action), and `ErrorState` (with **Try again** retry) inside `EventsExplorer`.
+
+### Changed
+- Streamlined homepage to grounded Indian marketplace sections (Hero + Search, Upcoming Exhibitions with `TiltCard`, Categories, and Visitor/Vendor/Organizer journeys — zero fictional testimonials).
+- Bumped `package.json` to `4.0.0`.
+
 ## [3.3.0] — Phase 1 & 2: Remove Friction & Design System
 ### Added
 - Centralized semantic Tailwind `@theme` tokens (`ivory`, `khadi`, `indigo-ink`, `saffron`, `brass`, `emerald-heritage`, `muted`, `warning`, `border-warm`) in `src/index.css`.
