@@ -2,6 +2,19 @@
 
 All notable changes to **MelaMitra** (`utsavhaat`) are documented in this file.
 
+## [3.3.0] — Phase 1 & 2: Remove Friction & Design System
+### Added
+- Centralized semantic Tailwind `@theme` tokens (`ivory`, `khadi`, `indigo-ink`, `saffron`, `brass`, `emerald-heritage`, `muted`, `warning`, `border-warm`) in `src/index.css`.
+- Reusable UI primitive library (`src/components/ui/index.tsx`): `Button` (`primary`, `secondary`, `tertiary`, `destructive`), `Input`, `Select`, `Badge`, `Card`, `PageHeader`, `Tabs`, `SkeletonCard`, `SkeletonGrid`, `EmptyState`, and `ErrorState`.
+- Accessibility foundations: high-contrast `:focus-visible` outlines, `.skip-link` to `#main-content`, `prefers-reduced-motion: reduce`, and `SkeletonGrid` suspense fallback.
+- Redesigned Royal Haveli `ShopGateIntro` (brass frame, marigold/jasmine/rani toran, glowing lotus & diya medallion seal, reduced-motion skip).
+
+### Changed
+- Homepage (`/`) now opens directly without a compulsory `RoleGateway` wall; role selection lives inside Sign In / Create Account.
+- `EventCard` now renders a real accessible `<Link to="/events/:slug">` with lazy-loaded images while preserving the original 3D `TiltCard`.
+- Preserved original `brassShimmer` animation on `.text-brass-gradient`.
+- Aligned `README.md` public brand references to **MelaMitra**.
+
 ## [3.2.0] — Phase 0: Security & Stability
 ### Added
 - Strict query parameter validation and upper pagination bounds (`MAX_PAGE = 1000`, `MAX_LIMIT = 24`, `MAX_QUERY_LEN = 120`).
