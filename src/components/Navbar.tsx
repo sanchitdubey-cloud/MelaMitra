@@ -137,40 +137,21 @@ export function Navbar({
                 >
                   Sign In
                 </button>
+          {/* Compact mobile buttons (Sign In + Join) */}
                 <button
                   onClick={() => onOpenAuth('signup')}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#E85D04] via-[#FF8A00] to-[#D4A037] px-4 py-1.5 text-xs sm:text-sm font-bold text-[#0F1020] shadow-[0_6px_22px_rgba(255,138,0,0.45)] transition hover:scale-[1.04]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#E85D04] via-[#FF8A00] to-[#D4A037] px-3 sm:px-4 min-h-[38px] text-xs sm:text-sm font-bold text-[#0F1020] shadow-[0_6px_22px_rgba(255,138,0,0.45)] transition hover:scale-[1.04] whitespace-nowrap"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Join MelaMitra
+                  <span className="hidden sm:inline">Join MelaMitra</span>
+                  <span className="sm:hidden">Join</span>
                 </button>
               </>
             )}
           </div>
         </div>
 
-        {/* Mobile sub-nav */}
-        <div className="flex md:hidden items-center justify-around border-t border-white/10 px-2 py-1.5">
-          {NAV_ITEMS.filter((item) => item.id !== 'verify' || user?.role === 'ORGANIZER' || user?.role === 'ADMIN').map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setView(item.id)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                view === item.id ? 'bg-[#F4D06F] text-[#0F1020]' : 'text-[#FBF6EC]/75'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-          {user && (
-            <button
-              onClick={() => setView('dashboard')}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-[#FF9F1C]"
-            >
-              <Bell className="h-3 w-3" /> Hub
-            </button>
-          )}
-        </div>
+        {/* Mobile navigation lives in the fixed thumb-friendly MobileBottomNav */}
       </div>
     </header>
   );

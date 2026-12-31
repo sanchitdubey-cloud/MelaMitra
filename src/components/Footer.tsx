@@ -54,7 +54,7 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
   ];
 
   return (
-    <footer className="relative overflow-hidden bg-royal-night text-[#FBF6EC] border-t-2 border-[#D4A037]/40">
+    <footer className="relative overflow-hidden bg-royal-night text-[#FBF6EC] border-t-2 border-[#D4A037]/40 pb-20 md:pb-0">
       {/* Subtle Tiranga heritage top ribbon */}
       <div className="h-1 w-full bg-gradient-to-r from-[#E85D04] via-[#FBF6EC] to-[#0D7A5F]" />
 

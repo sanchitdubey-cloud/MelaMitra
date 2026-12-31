@@ -76,7 +76,7 @@ export function HeroSection({
   return (
     <div className="bg-[var(--khadi)] text-[var(--indigo-soft)]">
       {/* 1. Hero with Immediate Search */}
-      <section className="relative min-h-[82vh] flex items-center overflow-hidden bg-royal-night pt-28 pb-16 px-6">
+      <section className="relative min-h-[76vh] sm:min-h-[82vh] flex items-center overflow-hidden bg-royal-night pt-24 sm:pt-28 pb-14 sm:pb-16 px-4 sm:px-6">
         <img
           src={settings?.hero_banner_url || '/images/melamitra-hero.jpg'}
           alt="MelaMitra Indian heritage exhibition courtyard"
@@ -88,7 +88,7 @@ export function HeroSection({
         {/* Spinning Mandala Wheel (respects prefers-reduced-motion) */}
         <svg
           viewBox="0 0 400 400"
-          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[620px] opacity-[0.14] text-[#F4D06F] animate-slow-spin"
+          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] sm:w-[620px] sm:h-[620px] opacity-[0.14] text-[#F4D06F] animate-slow-spin"
           aria-hidden="true"
         >
           <circle cx="200" cy="200" r="185" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 8" />
@@ -117,7 +117,7 @@ export function HeroSection({
             {settings?.hero_badge || 'Supporting Indian Craft & Make in India'}
           </p>
 
-          <h1 className="mt-6 font-display text-4xl sm:text-6xl font-black leading-[1.1] tracking-tight text-[#FFFDF8]">
+          <h1 className="mt-5 sm:mt-6 font-display text-3xl sm:text-6xl font-black leading-[1.12] tracking-tight text-[#FFFDF8]">
             {settings?.hero_title || (
               <>
                 Open the Gate to <span className="text-brass-gradient">India’s Finest Makers</span>
