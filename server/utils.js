@@ -77,9 +77,35 @@ export function canVendorSeeCustomerCount() {
   return getSetting('allow_vendor_see_customer_count', 'true') === 'true';
 }
 
-export function parsePositiveInt(value, fallback) {
+export const MAX_PAGE = 1000;
+export const MAX_LIMIT = 24;
+export const MAX_QUERY_LEN = 120;
+
+export function parsePositiveInt(value, fallback, max = Number.MAX_SAFE_INTEGER) {
   const n = Number(value);
-  return Number.isFinite(n) && n >= 1 ? Math.trunc(n) : fallback;
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(max, Math.trunc(n));
+}
+
+export function isValidIsoDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+export function isValidCoord(lat, lng) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+export function isValidPositiveId(value) {
+  return /^\d+$/.test(String(value ?? '')) && Number(value) >= 1 && Number(value) <= Number.MAX_SAFE_INTEGER;
 }
 
 export function toCsv(rows) {

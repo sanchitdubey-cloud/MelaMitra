@@ -1,8 +1,31 @@
 @import "tailwindcss";
 
+/* Centralized MelaMitra Design System Tokens (Contemporary Indian Luxury) */
+@theme {
+  --color-khadi: #fbf6ec;
+  --color-khadi-deep: #f2e8d5;
+  --color-ivory: #faf7f0;
+  --color-indigo-night: #0f1020;
+  --color-indigo-ink: #171933;
+  --color-saffron: #e85d04;
+  --color-saffron-hover: #c94e03;
+  --color-rani: #b81443;
+  --color-brass: #d4a037;
+  --color-brass-light: #f4d06f;
+  --color-emerald-heritage: #0d7a5f;
+  --color-muted: #64748b;
+  --color-warning: #b45309;
+  --color-border-warm: #e4d5b7;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-display: 'Cinzel Decorative', 'Playfair Display', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
 :root {
-  --khadi: #fbf6ec;
+  --khadi: #faf7f0;
   --khadi-deep: #f2e8d5;
+  --ivory: #fffdf8;
   --indigo: #0f1020;
   --indigo-soft: #171933;
   --saffron: #e85d04;
@@ -11,23 +34,54 @@
   --brass: #d4a037;
   --brass-bright: #f4d06f;
   --emerald: #0d7a5f;
+  --muted: #64748b;
 }
 
 html {
   scroll-behavior: smooth;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--khadi);
+  color: var(--indigo-soft);
+  overflow-x: clip;
+}
+
+/* Keyboard accessibility: clear, high-contrast focus ring (WCAG 2.2 AA) */
+:where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2.5px solid var(--saffron);
+  outline-offset: 2px;
+}
+
+/* Skip link for keyboard & screen-reader users */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  padding: 0.75rem 1.25rem;
+  background: var(--indigo);
+  color: var(--brass-bright);
+  font-weight: 700;
+  font-size: 0.875rem;
+  border-radius: 0 0 0.75rem 0;
+}
+.skip-link:focus {
+  left: 0;
 }
 
 .font-display {
-  font-family: 'Cinzel Decorative', 'Playfair Display', Georgia, serif;
+  font-family: var(--font-display);
 }
 
 .font-serif-editorial {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--font-serif);
 }
 
 .font-mono-code {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 /* Subtle Indian jali / paisley woven background texture */
@@ -42,7 +96,7 @@ html {
   background: radial-gradient(circle at 50% 20%, #262952 0%, #14162c 48%, #0b0c18 100%);
 }
 
-/* Shimmering brass gold text */
+/* Shimmering brass gold text (original form preserved per user preference) */
 .text-brass-gradient {
   background: linear-gradient(110deg, #b8821d 0%, #f4d06f 35%, #d4a037 55%, #ffe699 80%, #b8821d 100%);
   background-size: 200% auto;
@@ -72,19 +126,10 @@ html {
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marqueeScroll 32s linear infinite;
+  animation: marqueeScroll 36s linear infinite;
 }
 .animate-marquee:hover {
   animation-play-state: paused;
-}
-
-@keyframes slowSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.animate-slow-spin {
-  animation: slowSpin 48s linear infinite;
 }
 
 @keyframes swayGarland {
@@ -97,23 +142,25 @@ html {
   animation: swayGarland 4.5s ease-in-out infinite;
 }
 
+/* Respect user reduced-motion preference (WCAG 2.2 AA) */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-marquee { animation: none; }
+}
+
 /* 3D Helpers */
-.perspective-1200 {
-  perspective: 1200px;
-}
-
-.preserve-3d {
-  transform-style: preserve-3d;
-}
-
+.perspective-1200 { perspective: 1200px; }
+.preserve-3d { transform-style: preserve-3d; }
 .backface-hidden {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-
-.rotate-y-180 {
-  transform: rotateY(180deg);
-}
+.rotate-y-180 { transform: rotateY(180deg); }
 
 /* Decorative carved door pattern */
 .gate-wood-panel {
@@ -138,6 +185,7 @@ html {
   border-radius: 999px;
   border: 2px solid #f2e8d5;
 }
+
 /* Print pass styles — ensures BOTH Front and Back print cleanly side-by-side */
 @media print {
   @page { size: landscape; margin: 10mm; }

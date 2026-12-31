@@ -8,6 +8,7 @@ import { MakerPage } from './Community';
 import { EventCard } from './events/EventCard';
 import { EventFiltersBar } from './events/EventFiltersBar';
 import { EventDetailModal } from './events/EventDetailModal';
+import { Button, EmptyState, ErrorState, SkeletonGrid } from './ui';
 import type { FestivalEvent, FestivalPass, SiteSettings, StallRegistration, User } from '../types';
 
 interface EventsExplorerProps {
@@ -362,19 +363,41 @@ export function EventsExplorer({
 
         {/* Events Grid */}
         {failure ? (
-          <p role="alert">
-            {failure} <button onClick={() => window.location.reload()}>Retry</button>
-          </p>
+          <div className="mt-10">
+            <ErrorState message={failure} onRetry={() => window.location.reload()} />
+          </div>
         ) : loading ? (
-          <div className="mt-16 text-center text-sm font-semibold text-[#171933]/60">
-            {t('Loading heritage courtyards...', 'मेले खोज रहे हैं…')}
+          <div className="mt-10">
+            <SkeletonGrid count={6} />
           </div>
         ) : events.length === 0 ? (
-          <div className="mt-16 rounded-3xl border border-dashed border-[#D4A037] bg-white/70 p-14 text-center">
-            <p className="font-serif-editorial text-xl font-bold">{t('No matching festivals found', 'कोई मेला नहीं मिला')}</p>
-            <p className="text-sm text-[#171933]/60 mt-1">
-              {t('Try clearing your search or choosing another state.', 'दूसरा राज्य चुनें या खोज बदलें।')}
-            </p>
+          <div className="mt-10">
+            <EmptyState
+              title={t('No matching festivals found', 'कोई मेला नहीं मिला')}
+              description={t(
+                'Try clearing your search or choosing another state or category.',
+                'दूसरा राज्य चुनें या खोज बदलें।',
+              )}
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setQ('');
+                    setDebouncedQ('');
+                    setStateFilter('ALL');
+                    setCategoryFilter('ALL');
+                    setFrom('');
+                    setTo('');
+                    setAvailable(false);
+                    setNear(null);
+                    setPage(1);
+                  }}
+                >
+                  {t('Clear all filters', 'सभी फ़िल्टर हटाएँ')}
+                </Button>
+              }
+            />
           </div>
         ) : (
           <div className="mt-10 grid gap-7 md:grid-cols-2 lg:grid-cols-3">

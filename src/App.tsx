@@ -9,6 +9,7 @@ import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { AuthModal } from './components/AuthModal';
 import { Footer } from './components/Footer';
+import { SkeletonGrid } from './components/ui';
 import type { FestivalEvent, PageView, SiteSettings, User } from './types';
 
 const EventsExplorer = lazy(() => import('./components/EventsExplorer').then((m) => ({ default: m.EventsExplorer })));
@@ -34,7 +35,11 @@ function deriveView(pathname: string, hash: string): PageView {
 }
 
 function ViewFallback() {
-  return <p className="p-24 text-center text-sm font-semibold text-[#171933]/65">Loading MelaMitra…</p>;
+  return (
+    <div className="mx-auto max-w-7xl px-6 pt-28 pb-16">
+      <SkeletonGrid count={6} />
+    </div>
+  );
 }
 
 export default function App() {
@@ -56,9 +61,7 @@ export default function App() {
   const [gateOpen, setGateOpen] = useState(
     !initialIsDirectory && !initialIsAdmin && !initialVerifyCode && !hasSeenGate() && location.pathname === '/',
   );
-  const [showGateway, setShowGateway] = useState(
-    !initialIsDirectory && !initialIsAdmin && !initialVerifyCode && location.pathname === '/',
-  );
+  const [showGateway, setShowGateway] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -283,7 +286,8 @@ export default function App() {
                 {settings.announcement}
               </div>
             )}
-            <main className="flex-1">
+            <a href="#main-content" className="skip-link">Skip to main content</a>
+            <main id="main-content" className="flex-1">
               <Suspense fallback={<ViewFallback />}>
                 <AnimatePresence mode="wait">
                   <motion.div

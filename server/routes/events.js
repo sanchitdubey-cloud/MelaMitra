@@ -15,7 +15,17 @@ import { booths, changeBooth, syncBooths, validateLayout } from '../inventory.js
 import { isBrevoConfigured } from '../notify.js';
 import { releaseState } from '../operations.js';
 import { optionalAuth, requireAuth, requireRole } from '../auth.js';
-import { canVendorSeeCustomerCount, parseLayout, parsePositiveInt, slugify } from '../utils.js';
+import {
+  MAX_LIMIT,
+  MAX_PAGE,
+  MAX_QUERY_LEN,
+  canVendorSeeCustomerCount,
+  isValidCoord,
+  isValidIsoDate,
+  parseLayout,
+  parsePositiveInt,
+  slugify,
+} from '../utils.js';
 
 export function eventRoutes(app) {
   // ---------- Public Health, Settings & Stats ----------
@@ -52,12 +62,16 @@ export function eventRoutes(app) {
 
   // ---------- Events (Public read, strict visibility for vendor customer counts!) ----------
   app.get('/api/v1/events', optionalAuth, (req, res) => {
-    const q = String(req.query.q || '').trim().toLowerCase();
+    const rawQ = String(req.query.q || '').trim();
+    if (rawQ.length > MAX_QUERY_LEN) {
+      return res.status(400).json({ error: `Search query must be ${MAX_QUERY_LEN} characters or fewer.` });
+    }
+    const q = rawQ.toLowerCase();
     const state = String(req.query.state || '').trim();
     const category = String(req.query.category || '').trim();
     const sort = String(req.query.sort || 'date_asc');
-    const page = parsePositiveInt(req.query.page, 1);
-    const limit = Math.min(24, parsePositiveInt(req.query.limit, 9));
+    const page = parsePositiveInt(req.query.page, 1, MAX_PAGE);
+    const limit = parsePositiveInt(req.query.limit, 9, MAX_LIMIT);
 
     const where = [liveSql];
     const params = [];
@@ -69,18 +83,22 @@ export function eventRoutes(app) {
       params.push('%' + q + '%', '%' + q + '%');
     }
     if (req.query.from) {
+      const from = String(req.query.from);
+      if (!isValidIsoDate(from)) return res.status(400).json({ error: 'Invalid start date filter (use YYYY-MM-DD).' });
       where.push('e.end_date >= ?');
-      params.push(req.query.from);
+      params.push(from);
     }
     if (req.query.to) {
+      const to = String(req.query.to);
+      if (!isValidIsoDate(to)) return res.status(400).json({ error: 'Invalid end date filter (use YYYY-MM-DD).' });
       where.push('e.start_date <= ?');
-      params.push(req.query.to);
+      params.push(to);
     }
     if (req.query.available === '1') where.push(openBoothSql);
-    if (req.query.lat && req.query.lng) {
+    if (req.query.lat !== undefined || req.query.lng !== undefined) {
       const lat = Number(req.query.lat);
       const lng = Number(req.query.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return res.status(400).json({ error: 'Invalid location.' });
+      if (!isValidCoord(lat, lng)) return res.status(400).json({ error: 'Invalid location coordinates.' });
       where.push('((e.latitude-?)*(e.latitude-?)+(e.longitude-?)*(e.longitude-?)*?) <= ?');
       params.push(lat, lat, lng, lng, Math.cos((lat * Math.PI) / 180) ** 2, (50 / 111) ** 2);
     }

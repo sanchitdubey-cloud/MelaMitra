@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: melamitra
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_BASE_URL
+        value: https://melamitra.onrender.com
+      - key: DB_PATH
+        value: ./data/melamitra.db
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        value: 1stingystep@gmail.com
+      - key: MAIL_FROM_NAME
+        value: MelaMitra

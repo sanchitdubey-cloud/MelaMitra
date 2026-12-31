@@ -1,9 +1,9 @@
 {
   "name": "utsavhaat",
-  "version": "3.0.0",
+  "version": "4.3.0",
   "private": true,
   "type": "module",
-  "description": "UtsavHaat — Indian Cultural Heritage Brand Festival & Stall Marketplace supporting Make in India",
+  "description": "MelaMitra — Indian Cultural Heritage Brand Festival & Stall Marketplace supporting Make in India",
   "scripts": {
     "test": "node --test",
     "typecheck": "tsc --noEmit",
