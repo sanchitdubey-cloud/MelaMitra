@@ -2,6 +2,7 @@ import { ArrowRight, Calendar, MapPin, Search, ShieldCheck, Store, Ticket, Users
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { TiltCard } from './TiltCard';
+import { FloatingPetals } from './FloatingPetals';
 import { Button } from './ui';
 import type { FestivalEvent, PageView, SiteSettings } from '../types';
 
@@ -83,6 +84,32 @@ export function HeroSection({
           className="absolute inset-0 h-full w-full object-cover opacity-50"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#0F1020]/78 via-[#0F1020]/58 to-[#0F1020]/90" />
+
+        {/* Spinning Mandala Wheel (respects prefers-reduced-motion) */}
+        <svg
+          viewBox="0 0 400 400"
+          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[620px] opacity-[0.14] text-[#F4D06F] animate-slow-spin"
+          aria-hidden="true"
+        >
+          <circle cx="200" cy="200" r="185" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="6 8" />
+          <circle cx="200" cy="200" r="145" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          {Array.from({ length: 16 }).map((_, i) => (
+            <ellipse
+              key={i}
+              cx="200"
+              cy="65"
+              rx="18"
+              ry="48"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.1"
+              transform={`rotate(${i * 22.5} 200 200)`}
+            />
+          ))}
+        </svg>
+
+        {/* Floating Marigold Petals & Gold Dust Sparkles */}
+        <FloatingPetals className="absolute inset-0 z-[5] h-full w-full" />
 
         <div className="relative z-10 mx-auto max-w-5xl w-full text-center">
           <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D06F]/40 bg-[#0F1020]/65 px-4 py-1.5 text-xs font-semibold tracking-wide text-[#F4D06F]">
