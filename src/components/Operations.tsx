@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FestivalEvent, User } from '../types';
 import { apiFetch } from '../api';
+import { getErrorMessage } from '../utils/errors';
 
 type Props = {
   events: FestivalEvent[];
@@ -21,9 +22,9 @@ export function Operations({ events, users, manager, reload, toast }: Props) {
     manager.admin_access_level === 'SUPER_ADMIN' || manager.permissions?.includes(key);
   const load = () => {
     if (permission('MANAGE_USERS'))
-      apiFetch('/api/v1/admin/support')
+      apiFetch<{ tickets: Ticket[] }>('/api/v1/admin/support')
         .then((d) => setTickets(d.tickets))
-        .catch((e) => toast(e.message, 'error'));
+        .catch((e: unknown) => toast(getErrorMessage(e), 'error'));
   };
   useEffect(load, []);
   async function change(path: string, body: object) {
@@ -32,8 +33,8 @@ export function Operations({ events, users, manager, reload, toast }: Props) {
       toast('Updated');
       reload();
       load();
-    } catch (e: any) {
-      toast(e.message, 'error');
+    } catch (e: unknown) {
+      toast(getErrorMessage(e), 'error');
     }
   }
   const totals = new Map<string, { events: number; stalls: number; passes: number }>();

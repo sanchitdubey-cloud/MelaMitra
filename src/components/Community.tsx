@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../api';
+import { getErrorMessage } from '../utils/errors';
 import type { User, FestivalEvent } from '../types';
 
 type Product = { title: string; image: string };
@@ -55,37 +57,42 @@ export function MakerPage({
   const [version, update] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch('/api/v1/makers/' + id, { signal: controller.signal })
+    apiFetch<MakerData>('/api/v1/makers/' + id, { signal: controller.signal })
       .then(setData)
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setError(getErrorMessage(e));
       });
     return () => controller.abort();
   }, [id, user?.id, version]);
   if (!data)
     return (
       <p className="p-32">
-        {error || 'Loading maker…'} <a href="/events">Festivals</a>
+        {error || 'Loading maker…'} <Link to="/events">Festivals</Link>
       </p>
     );
   const { maker: m, appearances, qr, following, reviews } = data;
   const attended = appearances.filter((a) => a.attended);
   async function submit(path: string, body: object, method = 'PUT') {
     try {
-      const result = await apiFetch('/api/v1/makers/' + id + '/' + path, { method, body: JSON.stringify(body) });
-      if (path === 'follow') setData((d) => d && { ...d, following: result.following });
+      const result = await apiFetch<{ following?: boolean }>('/api/v1/makers/' + id + '/' + path, {
+        method,
+        body: JSON.stringify(body),
+      });
+      if (path === 'follow' && result.following !== undefined) {
+        setData((d) => d && { ...d, following: result.following as boolean });
+      }
       if (path === 'review') update((n) => n + 1);
       toast(path === 'enquiries' ? 'Enquiry sent' : 'Saved');
-    } catch (e: any) {
-      toast(e.message, 'error');
+    } catch (e: unknown) {
+      toast(getErrorMessage(e), 'error');
     }
   }
   return (
     <section className="min-h-screen bg-jali px-4 pb-20 pt-32">
       <div className="mx-auto max-w-4xl space-y-5">
-        <a href="/events" className="font-bold text-emerald-800">
+        <Link to="/events" className="font-bold text-emerald-800">
           ← Festival directory
-        </a>
+        </Link>
         <div className="flex flex-wrap items-center gap-6 rounded-3xl bg-[#171933] p-7 text-white">
           {m.logo && <img className="h-24 w-24 rounded-2xl object-cover" src={m.logo} alt="" />}
           <div className="min-w-44 flex-1 space-y-3">
@@ -119,7 +126,7 @@ export function MakerPage({
         {!!m.products.length && (
           <div className="grid gap-4 sm:grid-cols-3">
             {m.products.map((p, i) => (
-              <article key={i} className={panel}>
+              <article key={p.title + '-' + i} className={panel}>
                 {p.image && (
                   <img
                     src={p.image}
@@ -139,9 +146,9 @@ export function MakerPage({
           {appearances.map((e) => (
             <div key={e.id} className="border-t border-stone-200 pt-3">
               {e.visibility === 'PUBLIC' ? (
-                <a className="font-bold text-emerald-800" href={'/events/' + e.slug}>
+                <Link className="font-bold text-emerald-800" to={'/events/' + e.slug}>
                   {e.title} ↗
-                </a>
+                </Link>
               ) : (
                 <b>{e.title}</b>
               )}
@@ -219,12 +226,12 @@ function VendorProfile({ toast }: { toast: Toast }) {
   const [data, setData] = useState<ProfileData>();
   const [items, setItems] = useState<Product[]>([]);
   useEffect(() => {
-    apiFetch('/api/v1/profile')
+    apiFetch<ProfileData>('/api/v1/profile')
       .then((d) => {
         setData(d);
         setItems(d.maker.products);
       })
-      .catch((e) => toast(e.message, 'error'));
+      .catch((e: unknown) => toast(getErrorMessage(e), 'error'));
   }, []);
   if (!data) return null;
   const { maker: m, followers, views, enquiries } = data;
@@ -235,17 +242,17 @@ function VendorProfile({ toast }: { toast: Toast }) {
       await apiFetch('/api/v1/profile', { method: 'PUT', body: JSON.stringify({ ...form, products: items }) });
       toast('Storefront updated');
       window.dispatchEvent(new Event('mm-profile'));
-    } catch (e: any) {
-      toast(e.message, 'error');
+    } catch (e: unknown) {
+      toast(getErrorMessage(e), 'error');
     }
   }
   return (
     <section className={panel}>
       <div className="flex flex-wrap justify-between gap-2">
         <h2 className="font-serif-editorial text-2xl font-bold">My storefront</h2>
-        <a className="font-bold text-emerald-800" href={'/makers/' + m.id}>
+        <Link className="font-bold text-emerald-800" to={'/makers/' + m.id}>
           View profile &amp; QR ↗
-        </a>
+        </Link>
       </div>
       <p>
         {views} page requests · {followers} followers · {enquiries.length} enquiries
@@ -320,9 +327,9 @@ export function CollectionPanel({ user, toast }: { user: User; toast: Toast }) {
   const [data, setData] = useState<Collection>();
   useEffect(() => {
     if (['VENDOR', 'CUSTOMER'].includes(user.role))
-      apiFetch('/api/v1/collection')
+      apiFetch<Collection>('/api/v1/collection')
         .then(setData)
-        .catch((e) => toast(e.message, 'error'));
+        .catch((e: unknown) => toast(getErrorMessage(e), 'error'));
   }, [user.id]);
   if (!data) return null;
   return (
@@ -333,9 +340,9 @@ export function CollectionPanel({ user, toast }: { user: User; toast: Toast }) {
           <div className="flex flex-wrap gap-3">
             <b>Following</b>
             {data.makers.map((m) => (
-              <a key={m.id} className="underline" href={'/makers/' + m.id}>
+              <Link key={m.id} className="underline" to={'/makers/' + m.id}>
                 {m.business_name}
-              </a>
+              </Link>
             ))}
           </div>
         )}
@@ -343,9 +350,9 @@ export function CollectionPanel({ user, toast }: { user: User; toast: Toast }) {
           <div className="flex flex-wrap gap-3">
             <b>Saved festivals</b>
             {data.saved.map((e) => (
-              <a className="underline" key={e.id} href={'/events/' + e.slug}>
+              <Link className="underline" key={e.id} to={'/events/' + e.slug}>
                 {e.title} · {e.status}
-              </a>
+              </Link>
             ))}
           </div>
         )}
@@ -359,7 +366,7 @@ export function CollectionPanel({ user, toast }: { user: User; toast: Toast }) {
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           {data.suggested.map((e) => (
-            <a className="rounded-xl bg-[#FBF6EC] p-3" href={'/events/' + e.slug} key={e.slug}>
+            <Link className="rounded-xl bg-[#FBF6EC] p-3" to={'/events/' + e.slug} key={e.slug}>
               <b>{e.title}</b>
               <p>
                 {e.city} · {e.start_date}
@@ -373,7 +380,7 @@ export function CollectionPanel({ user, toast }: { user: User; toast: Toast }) {
                       ? 'Matches your craft'
                       : e.category}
               </span>
-            </a>
+            </Link>
           ))}
         </div>
       </section>

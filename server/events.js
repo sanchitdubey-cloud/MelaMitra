@@ -1,7 +1,8 @@
 import { db } from './db.js';
 import { sendNotification } from './notify.js';
 
-export const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+export const istDate = (timestamp = Date.now()) => new Date(timestamp + 330 * 60_000).toISOString().slice(0, 10);
+export const today = () => istDate();
 export const liveSql =
   "e.visibility='PUBLIC' AND e.status IN ('OPEN','UPCOMING') AND e.end_date >= date('now','+330 minutes')";
 export const openBoothSql = `e.inventory_review=0 AND (e.deadline IS NULL OR e.deadline='' OR e.deadline>=date('now','+330 minutes')) AND EXISTS (SELECT 1 FROM booths b WHERE b.event_id=e.id AND b.blocked=0

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MapPin, Search } from 'lucide-react';
 import type { Booth, EventLayout } from '../types';
 import { apiFetch } from '../api';
+import { getErrorMessage } from '../utils/errors';
 
 interface Props {
   layout?: EventLayout;
@@ -33,13 +34,16 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
     setBusy(true);
     setError('');
     try {
-      const data = await apiFetch('/api/v1/events/' + editEvent + '/booths/' + encodeURIComponent(label), {
-        method: 'PATCH',
-        body: JSON.stringify(body),
-      });
+      const data = await apiFetch<{ booths: Booth[] }>(
+        '/api/v1/events/' + editEvent + '/booths/' + encodeURIComponent(label),
+        {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        },
+      );
       onUpdate?.(data.booths);
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e: unknown) {
+      setError(getErrorMessage(e));
     } finally {
       setBusy(false);
     }
