@@ -1,0 +1,30 @@
+{
+  "name": "MelaMitra",
+  "short_name": "MelaMitra",
+  "description": "Discover Indian heritage exhibitions, craft festivals, small businesses, and QR digital entry passes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F0",
+  "theme_color": "#0F1020",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/images/melamitra-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Browse Exhibitions",
+      "short_name": "Discover",
+      "url": "/events"
+    },
+    {
+      "name": "My Tickets & Dashboard",
+      "short_name": "Dashboard",
+      "url": "/dashboard"
+    }
+  ]
+}

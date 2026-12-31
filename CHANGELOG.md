@@ -2,6 +2,15 @@
 
 All notable changes to **MelaMitra** (`utsavhaat`) are documented in this file.
 
+## [4.3.0] — Phase 5, 6 & 7: Venue Planner Controls, Devanagari Font & PWA Manifest
+### Added
+- **Venue Planner (`FloorLayoutView.tsx`)**: Added accessible text + icon availability legend (`Available`, `Assigned`, `Selected` — not color alone) and map zoom controls (`80%`–`130%`).
+- **PWA Manifest (`public/manifest.webmanifest`)**: Installable app manifest with MelaMitra icon, warm ivory background, indigo theme color, and quick shortcuts to `/events` and `/dashboard`.
+- **Hindi Typography**: Added `Noto Sans Devanagari` font in `index.html` alongside `Plus Jakarta Sans`, `Playfair Display`, and `Cinzel Decorative`.
+
+### Changed
+- Aligned `package.json` to `4.3.0`.
+
 ## [4.0.0] — Phase 3 & 4: Homepage & Discovery Redesign
 ### Added
 - Prominent immediate search bar directly in the homepage hero routing straight to `/events?q=...`.

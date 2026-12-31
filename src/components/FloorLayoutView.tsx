@@ -20,6 +20,7 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
   const [error, setError] = useState('');
   const [drag, setDrag] = useState('');
   const [busy, setBusy] = useState(false);
+  const [zoom, setZoom] = useState(100);
   const floors = layout?.floors || [];
   const chosen = booths.find((b) => b.label === selected);
   const hi = localStorage.getItem('mm-language') === 'hi';
@@ -90,6 +91,43 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
           save immediately. Save floor edits first.
         </p>
       )}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-3" role="list" aria-label="Stall availability legend">
+          <span role="listitem" className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-3 w-3 rounded-sm bg-white border border-[#171933]/35" aria-hidden="true" />
+            {hi ? 'उपलब्ध' : 'Available'}
+          </span>
+          <span role="listitem" className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-3 w-3 rounded-sm bg-[#0D7A5F]" aria-hidden="true" />
+            {hi ? 'आवंटित' : 'Assigned'}
+          </span>
+          <span role="listitem" className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-3 w-3 rounded-sm bg-[#E85D04]" aria-hidden="true" />
+            {hi ? 'चयनित' : 'Selected'}
+          </span>
+        </div>
+        <div className="inline-flex items-center gap-1 rounded-lg bg-white p-0.5 border border-[#171933]/15">
+          <button
+            type="button"
+            aria-label="Zoom out venue map"
+            onClick={() => setZoom((z) => Math.max(80, z - 15))}
+            className="min-h-[28px] min-w-[28px] rounded px-1.5 font-bold hover:bg-[#F2E8D5]"
+          >
+            −
+          </button>
+          <span className="px-1 font-mono-code text-[11px]">{zoom}%</span>
+          <button
+            type="button"
+            aria-label="Zoom in venue map"
+            onClick={() => setZoom((z) => Math.min(130, z + 15))}
+            className="min-h-[28px] min-w-[28px] rounded px-1.5 font-bold hover:bg-[#F2E8D5]"
+          >
+            +
+          </button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <div style={{ zoom: `${zoom}%` }} className="space-y-4">
       {floors.map((f) => {
         const cells = booths.filter((b) => b.floor_id === f.id && show(b));
         return (
@@ -134,6 +172,8 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
           </div>
         );
       })}
+      </div>
+      </div>
       {q && !booths.some(show) && <p className="text-sm">No matching stalls on this plan.</p>}
       {chosen && (
         <div className="space-y-2 rounded-xl bg-white p-3 text-sm">
