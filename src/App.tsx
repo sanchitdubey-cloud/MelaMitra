@@ -9,6 +9,7 @@ import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { AuthModal } from './components/AuthModal';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { SkeletonGrid } from './components/ui';
 import type { FestivalEvent, PageView, SiteSettings, User } from './types';
 
@@ -374,6 +375,20 @@ export default function App() {
             </main>
 
             <Footer settings={settings} setView={navigate} onOpenAuth={(m) => openAuth(m, null)} />
+            <MobileBottomNav
+              view={view}
+              setView={navigate}
+              user={user}
+              entityCount={entityCount}
+              notifCount={notifCount}
+              onOpenAuth={(m) => openAuth(m, null)}
+              onOpenNotifications={() => {
+                setShowGateway(false);
+                navigate('dashboard');
+                setScrollToNotifs((n) => n + 1);
+              }}
+              onReplayGate={() => setGateOpen(true)}
+            />
           </>
         )}
       </motion.div>

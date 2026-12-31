@@ -47,6 +47,20 @@ body {
   background-color: var(--khadi);
   color: var(--indigo-soft);
   overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a {
+  touch-action: manipulation;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Smooth momentum scroll for horizontal tables & tab strips on iOS/Android */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Keyboard accessibility: clear, high-contrast focus ring (WCAG 2.2 AA) */
