@@ -165,7 +165,7 @@ export function EventFiltersBar({
                 : 'bg-white/80 text-[#171933]/75 border border-[#D4A037]/25 hover:border-[#E85D04]'
             }`}
           >
-            {cat === 'ALL' ? t('All Crafts', 'सभी शिल्प') : cat}
+            {cat === 'ALL' ? t('All Categories', 'सभी श्रेणियां') : cat}
           </button>
         ))}
       </div>

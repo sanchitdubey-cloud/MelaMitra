@@ -18,12 +18,12 @@ interface HeroProps {
 }
 
 const CATEGORIES = [
-  { name: 'Handloom & Textiles', desc: 'Banarasi, Bandhani, Chanderi & Khadi' },
-  { name: 'Pottery & Decor', desc: 'Jaipur blue pottery, terracotta & brass' },
-  { name: 'Spices & Wellness', desc: 'Organic spices, Ayurveda & apothecary' },
-  { name: 'Eco & Bamboo', desc: 'Sustainable Northeast cane & homeware' },
-  { name: 'Jewellery & Art', desc: 'Dokra brass, kundan & tribal adornments' },
-  { name: 'Multi-Craft Festival', desc: 'Pan-India flagship brand showcases' },
+  { label: 'Fashion & Apparel', value: 'Handloom & Textiles', desc: 'Emerging labels, D2C wearables & contemporary Indian style' },
+  { label: 'Home & Lifestyle', value: 'Pottery & Decor', desc: 'Modern decor, ceramics, furnishings & design-led brands' },
+  { label: 'Food & Wellness', value: 'Spices & Wellness', desc: 'Gourmet foods, nutrition, skincare & wellness startups' },
+  { label: 'Eco & Sustainable', value: 'Eco & Bamboo', desc: 'Conscious packaging, clean living & green consumer brands' },
+  { label: 'Jewellery & Accessories', value: 'Jewellery & Art', desc: 'Independent designers, watches, bags & fine accessories' },
+  { label: 'Flagship Brand Expos', value: 'Multi-Craft Festival', desc: 'Pan-India startup showcases, pop-ups & launch events' },
 ];
 
 const JOURNEYS = [
@@ -31,15 +31,15 @@ const JOURNEYS = [
     icon: Ticket,
     title: 'For Visitors',
     tag: 'Discover & book',
-    desc: 'Find curated exhibitions near you, explore participating Indian brands, and claim QR digital entry passes.',
+    desc: 'Find curated brand expos near you, discover India’s fastest-growing startups, and claim QR digital entry passes.',
     cta: 'Browse exhibitions',
     action: 'explore' as const,
   },
   {
     icon: Store,
-    title: 'For Vendors',
+    title: 'For Startups & Brands',
     tag: 'Exhibitor opportunities',
-    desc: 'Bring your handcrafted products to curated venues, pick preferred floor slots, and manage bookings in one place.',
+    desc: 'Launch products and meet customers face-to-face at curated venues, pick floor slots, and manage bookings in one place.',
     cta: 'Register your brand',
     action: 'auth' as const,
   },
@@ -47,7 +47,7 @@ const JOURNEYS = [
     icon: Calendar,
     title: 'For Organizers',
     tag: 'Host an exhibition',
-    desc: 'Publish exhibitions, edit multi-floor stall layouts live, review vendor applications, and verify QR passes at the gate.',
+    desc: 'Publish exhibitions, edit multi-floor booth layouts live, review brand applications, and verify QR passes at the gate.',
     cta: 'Host an exhibition',
     action: 'auth' as const,
   },
@@ -80,7 +80,7 @@ export function HeroSection({
       <section className="relative min-h-[76vh] sm:min-h-[82vh] flex items-center overflow-hidden bg-royal-night pt-24 sm:pt-28 pb-14 sm:pb-16 px-4 sm:px-6">
         <img
           src={settings?.hero_banner_url || '/images/melamitra-hero.jpg'}
-          alt="MelaMitra Indian heritage exhibition courtyard"
+          alt="MelaMitra Indian startup and brand exhibition venue"
           fetchPriority="high"
           className="absolute inset-0 h-full w-full object-cover opacity-50"
         />
@@ -120,20 +120,20 @@ export function HeroSection({
         >
           <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D06F]/40 bg-[#0F1020]/65 px-4 py-1.5 text-xs font-semibold tracking-wide text-[#F4D06F]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
-            {settings?.hero_badge || 'Supporting Indian Craft & Make in India'}
+            {settings?.hero_badge || 'Powering Growing Indian Startups & Make in India'}
           </p>
 
           <h1 className="mt-5 sm:mt-6 font-display text-3xl sm:text-6xl font-black leading-[1.12] tracking-tight text-[#FFFDF8]">
             {settings?.hero_title || (
               <>
-                Open the Gate to <span className="text-brass-gradient">India’s Finest Makers</span>
+                Open the Gate to <span className="text-brass-gradient">India’s Rising Brands</span>
               </>
             )}
           </h1>
 
           <p className="mx-auto mt-5 max-w-2xl text-base sm:text-lg leading-relaxed text-[#FBF6EC]/85">
             {settings?.hero_subtitle ||
-              'Explore curated craft festivals, independent Indian brands, and small business showcases across the country.'}
+              'Discover India’s fastest-growing startups, emerging D2C brands, and flagship pop-up exhibitions across the country.'}
           </p>
 
           {/* Immediate Search Bar */}
@@ -144,7 +144,7 @@ export function HeroSection({
             aria-label="Search exhibitions"
           >
             <label htmlFor="hero-search" className="sr-only">
-              Search exhibitions, brands, cities, or crafts
+              Search exhibitions, startups, brands, or cities
             </label>
             <div className="relative flex-1 flex items-center">
               <Search className="h-4 w-4 text-[var(--muted)] ml-3.5 shrink-0" aria-hidden="true" />
@@ -152,7 +152,7 @@ export function HeroSection({
                 id="hero-search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by exhibition, city, craft, or brand..."
+                placeholder="Search by exhibition, city, category, or brand..."
                 className="w-full bg-transparent px-3 py-2.5 text-sm text-[var(--indigo-soft)] placeholder:text-[var(--muted)] focus:outline-none"
               />
             </div>
@@ -166,7 +166,7 @@ export function HeroSection({
           <dl className="mx-auto mt-11 max-w-2xl grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-white/15 pt-7 text-[#FFFDF8]">
             {[
               { label: 'Exhibitions', value: stats.totalEvents, icon: Calendar },
-              { label: 'Artisan Stalls', value: stats.totalStalls, icon: Store },
+              { label: 'Brand Stalls', value: stats.totalStalls, icon: Store },
               { label: 'States', value: stats.totalStates, icon: MapPin },
               { label: 'Active Passes', value: stats.totalPasses, icon: Users },
             ].map((s) => (
@@ -268,27 +268,27 @@ export function HeroSection({
             className="max-w-2xl mb-10"
           >
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--emerald-heritage)]">
-              Explore by craft
+              Explore by industry
             </p>
             <h2 className="mt-1.5 font-serif-editorial text-3xl sm:text-4xl font-bold text-[var(--indigo-soft)]">
-              Categories Celebrating Indian Heritage
+              Categories Powering Growing Indian Brands
             </h2>
           </motion.div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {CATEGORIES.map((cat, idx) => (
               <motion.div
-                key={cat.name}
+                key={cat.label}
                 initial={{ opacity: 0, y: 24, scale: 0.97 }}
                 whileInView={{ opacity: 1, y: 0, scale: 1 }}
                 viewport={{ once: false, amount: 'some' }}
                 transition={{ duration: 0.45, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
               >
               <Link
-                to={`/events?category=${encodeURIComponent(cat.name)}`}
+                to={`/events?category=${encodeURIComponent(cat.value)}`}
                 className="group block text-left rounded-2xl border border-[var(--brass)]/25 bg-white p-5 transition-all hover:border-[var(--saffron)] hover:-translate-y-0.5 hover:shadow-md"
               >
                 <h3 className="font-serif-editorial text-lg font-bold text-[var(--indigo-soft)] group-hover:text-[var(--saffron)] transition-colors">
-                  {cat.name}
+                  {cat.label}
                 </h3>
                 <p className="mt-1 text-sm text-[var(--muted)]">{cat.desc}</p>
               </Link>

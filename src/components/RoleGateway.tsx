@@ -34,7 +34,7 @@ const ROLES: {
     id: 'VENDOR',
     title: 'Vendor / Stall Owner',
     tag: 'SHOWCASE BRAND',
-    desc: 'Bring your small business or handcrafted products to packed heritage courtyards and get instant stall approval alerts.',
+    desc: 'Showcase your growing startup or D2C brand at high-footfall exhibitions and get instant stall approval alerts.',
     perks: ['Register stalls in 60s', 'Get stall # & updates', 'Make in India badge'],
     accent: 'from-[#C9184A] via-[#E11D48] to-[#FF8A00]',
     btn: 'Enter as Vendor',

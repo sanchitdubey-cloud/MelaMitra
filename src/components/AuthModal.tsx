@@ -461,7 +461,7 @@ export function AuthModal({ open, initialMode, initialRole = null, allowedRoles 
                         <input type="checkbox" checked={pledge} onChange={(e) => setPledge(e.target.checked)} className="mt-0.5 accent-[#0D7A5F]" />
                         <span className="flex items-center gap-1.5">
                           <ShieldCheck className="h-4 w-4 text-[#0D7A5F] shrink-0" />
-                          I pledge to support authentic Indian craftsmanship &amp; the Make in India vision.
+                          I pledge to build authentic Indian brands &amp; support the Make in India vision.
                         </span>
                       </label>
 

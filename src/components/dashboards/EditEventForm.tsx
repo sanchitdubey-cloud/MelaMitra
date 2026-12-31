@@ -48,7 +48,7 @@ export function EditEventForm({ initialEvent, onSaved, onReload, onClose, onToas
         ...editLayout.floors,
         {
           id: `F-${Date.now()}`,
-          name: `Floor ${nextIdx} — Artisan Gallery`,
+          name: `Floor ${nextIdx} — Brand Showcase`,
           color: FLOOR_COLORS[(nextIdx - 1) % FLOOR_COLORS.length],
           stalls: 10,
         },

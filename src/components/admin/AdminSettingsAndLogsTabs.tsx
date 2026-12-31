@@ -83,7 +83,7 @@ export function AdminSettingsTab({
           />
         </label>
         <label>
-          Categories, separated by commas. Use “Craft / Subcategory” for a speciality.
+          Categories, separated by commas. Use “Category / Subcategory” for a speciality.
           <textarea
             className="w-full rounded-xl border p-3"
             value={settings.categories || ''}

@@ -311,8 +311,8 @@ export function EventsExplorer({
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#171933]/70">
             {t(
-              'Filter by state, craft category, or date. Book your holographic QR pass or register your small business stall.',
-              'राज्य, शिल्प या तारीख के अनुसार खोजें। पास बुक करें या स्टॉल के लिए आवेदन दें।',
+              'Filter by state, industry category, or date. Book your holographic QR pass or register your growing startup or brand stall.',
+              'राज्य, श्रेणी या तारीख के अनुसार खोजें। पास बुक करें या अपने ब्रांड स्टॉल के लिए आवेदन दें।',
             )}
           </p>
         </motion.div>

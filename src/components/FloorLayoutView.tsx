@@ -66,7 +66,7 @@ export function FloorLayoutView({ layout, booths = [], highlight, totalStalls, e
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={hi ? 'स्टॉल या शिल्प खोजें' : 'Find a stall, brand or craft'}
+            placeholder={hi ? 'स्टॉल या ब्रांड खोजें' : 'Find a stall, startup or brand'}
             className="min-w-0 flex-1 py-2 text-sm outline-none"
           />
         </label>

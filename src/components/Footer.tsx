@@ -67,8 +67,8 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
             className="h-11 w-auto"
           />
           <p className="mt-3 max-w-md text-sm leading-relaxed text-[#FBF6EC]/70">
-            Celebrating India’s diversity, living crafts, and small business spirit. A modern
-            courtyard connecting event organizers, Make in India stall owners, and festival explorers.
+            Powering India’s growing startups, emerging D2C brands, and entrepreneurial spirit. A modern
+            platform connecting event organizers, Make in India businesses, and exhibition visitors.
           </p>
           <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#D4A037]/40 bg-[#D4A037]/10 px-4 py-1.5 text-xs font-semibold text-[#F4D06F]">
             <ShieldCheck className="h-4 w-4 text-[#0D7A5F]" />
@@ -135,7 +135,7 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
             </li>
             <li className="flex items-center gap-2 text-xs text-[#FBF6EC]/60">
               <MapPin className="h-3.5 w-3.5 text-[#0D7A5F]" />
-              Pan-India Heritage Courtyards
+              Pan-India Exhibition Venues
             </li>
           </ul>
         </div>
@@ -145,7 +145,7 @@ export function Footer({ settings, setView, onOpenAuth }: FooterProps) {
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#FBF6EC]/55">
           <span>© 2026 MelaMitra. All rights reserved.</span>
           <span className="inline-flex items-center gap-1.5">
-            Crafted with <Heart className="h-3.5 w-3.5 text-[#C9184A] fill-[#C9184A]" /> for Indian Small Businesses & Artisans
+            Built with <Heart className="h-3.5 w-3.5 text-[#C9184A] fill-[#C9184A]" /> for Growing Indian Startups &amp; Brands
           </span>
         </div>
       </div>

@@ -1,7 +1,7 @@
 {
   "name": "MelaMitra",
   "short_name": "MelaMitra",
-  "description": "Discover Indian heritage exhibitions, craft festivals, small businesses, and QR digital entry passes.",
+  "description": "Discover Indian startup exhibitions, growing D2C brands, pop-up expos, and QR digital entry passes.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAF7F0",

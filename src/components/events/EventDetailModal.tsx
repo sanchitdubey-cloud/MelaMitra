@@ -344,7 +344,7 @@ export function EventDetailModal({
                   {approvedStalls.length > 0 && (
                     <div>
                       <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171933]/65 mb-2.5">
-                        {t('Confirmed Artisan Stalls', 'पुष्टि किए गए स्टॉल')} ({approvedStalls.length})
+                        {t('Confirmed Brand Stalls', 'पुष्टि किए गए स्टॉल')} ({approvedStalls.length})
                       </h4>
                       <div className="grid sm:grid-cols-2 gap-2.5">
                         {approvedStalls.map((s) => (
@@ -380,7 +380,7 @@ export function EventDetailModal({
                       {[
                         { id: 'GENERAL' as const, label: t('General Entry', 'सामान्य प्रवेश'), mult: 1 },
                         { id: 'FAMILY' as const, label: t('Family (4x)', 'परिवार (4 सदस्य)'), mult: 3 },
-                        { id: 'VIP_ARTISAN' as const, label: 'VIP Artisan', mult: 4.5 },
+                        { id: 'VIP_ARTISAN' as const, label: 'VIP Founder', mult: 4.5 },
                       ].map((tier) => (
                         <button
                           key={tier.id}

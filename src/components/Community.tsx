@@ -268,7 +268,7 @@ function VendorProfile({ toast }: { toast: Toast }) {
             <input name="businessName" defaultValue={m.business_name} required className={field} />
           </label>
           <label>
-            Craft
+            Category
             <input name="category" defaultValue={m.category_focus} className={field} />
           </label>
           <label>
@@ -377,7 +377,7 @@ export function CollectionPanel({ user, toast }: { user: User; toast: Toast }) {
                   : e.city === user.city
                     ? 'In your city'
                     : e.category === user.category_focus
-                      ? 'Matches your craft'
+                      ? 'Matches your category'
                       : e.category}
               </span>
             </Link>

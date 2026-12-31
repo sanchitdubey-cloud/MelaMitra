@@ -172,7 +172,7 @@ export function ShopGateIntro({ open, onComplete }: ShopGateIntroProps) {
                 className="h-12 sm:h-14 w-auto drop-shadow-[0_6px_24px_rgba(244,208,111,0.45)]"
               />
               <p className="mt-2 text-xs font-semibold uppercase tracking-[0.3em] text-[#F4D06F]">
-                Celebrate Craft · Make in India
+                Indian Startups · Rising Brands
               </p>
             </div>
           </motion.div>

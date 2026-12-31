@@ -16,7 +16,7 @@ const TIER_STYLES: Record<string, { badge: string; gradient: string }> = {
     gradient: 'from-[#1b1433] via-[#6b1d45] to-[#e85d04]',
   },
   VIP_ARTISAN: {
-    badge: 'VIP Artisan Lounge',
+    badge: 'VIP Founder Lounge',
     gradient: 'from-[#22150c] via-[#5e3410] to-[#d4a037]',
   },
 };
@@ -154,9 +154,9 @@ function CardBack({ pass }: { pass: FestivalPass }) {
       </div>
 
       <div className="mt-4 text-[11px] leading-relaxed text-[#171933]/75 space-y-1">
-        <p>• Present this QR ID card at the assigned heritage entry gate.</p>
-        <p>• Valid for re-entry across all festival days with valid photo ID.</p>
-        <p>• Every visit directly supports independent Indian makers &amp; artisans.</p>
+        <p>• Present this QR ID card at the assigned exhibition entry gate.</p>
+        <p>• Valid for re-entry across all event days with valid photo ID.</p>
+        <p>• Every visit directly supports growing Indian startups &amp; brands.</p>
       </div>
 
       <div className="mt-auto pt-3 border-t border-[#D4A037]/30 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-[#171933]/55">

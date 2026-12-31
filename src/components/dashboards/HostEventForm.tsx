@@ -30,7 +30,7 @@ const makeInitialForm = (user: User) => ({
   stallFee: '4500',
   passPrice: '199',
   imageUrl: '/images/event-textiles.jpg',
-  heritageTheme: 'Swadeshi Heritage',
+  heritageTheme: 'Rising Indian Brands',
 });
 
 export function HostEventForm({ user, catalog, onSaved, onCancel, onToast }: HostEventFormProps) {
