@@ -483,36 +483,36 @@ function seedIfEmpty() {
 
   const org1Id = insertUser.run(
     'Meera Deshmukh', 'organizer@melamitra.in', hash('Organizer@123'), 'ORGANIZER',
-    '+91 98201 44556', 'Jaipur', 'Rajasthan', 'KalaSetu Heritage Festivals', null,
-    '08AABCK4421E1Z5', 'Handicrafts & Heritage Expos', 'https://kalasetu.in',
-    'Connecting 1,200+ regional Indian artisans with modern urban shoppers.', 1, 'NONE'
+    '+91 98201 44556', 'Bengaluru', 'Karnataka', 'BharatLaunch Expos', null,
+    '29AABCK4421E1Z5', 'Startup & D2C Brand Expos', 'https://bharatlaunch.in',
+    'Connecting 1,200+ growing Indian startups and D2C brands with high-intent urban shoppers.', 1, 'NONE'
   ).lastInsertRowid;
 
   const org2Id = insertUser.run(
     'Rohan Nair', 'rohan@swadeshievents.in', hash('Organizer@123'), 'ORGANIZER',
-    '+91 98450 99812', 'Kochi', 'Kerala', 'Swadeshi Utsav Collective', null,
-    '32AABCS9918F1Z2', 'Spices, Wellness & Eco Startups', 'https://swadeshiutsav.in',
-    'Showcasing sustainable southern & northeastern Indian brands.', 1, 'NONE'
+    '+91 98450 99812', 'Mumbai', 'Maharashtra', 'Rising Brands Collective', null,
+    '27AABCS9918F1Z2', 'Consumer Tech, Food & Sustainable Brands', 'https://risingbrands.in',
+    'Curating pop-up showcases for India’s fastest-growing consumer startups.', 1, 'NONE'
   ).lastInsertRowid;
 
   const vendor1Id = insertUser.run(
     'Ananya Verma', 'vendor@melamitra.in', hash('Vendor@123'), 'VENDOR',
-    '+91 99350 77881', 'Varanasi', 'Uttar Pradesh', null, 'Kashi Looms & Zari House',
-    'UDYAM-UP-75-0084210', 'Handloom & Textiles', 'https://kashilooms.in',
-    'Third-generation Banarasi weavers bringing pure mulberry silk direct from looms.', 1, 'NONE'
+    '+91 99350 77881', 'Mumbai', 'Maharashtra', null, 'Nivi Raas',
+    'UDYAM-MH-19-0084210', 'Handloom & Textiles', 'https://niviraas.in',
+    'Contemporary Indian occasionwear and festive essentials designed for modern shoppers.', 1, 'NONE'
   ).lastInsertRowid;
 
   const vendor2Id = insertUser.run(
-    'Vikram Rathore', 'vikram@neelapottery.in', hash('Vendor@123'), 'VENDOR',
-    '+91 94140 22334', 'Jaipur', 'Rajasthan', null, 'Neela Blue Pottery Studio',
-    'UDYAM-RJ-17-0041908', 'Pottery & Home Decor', null,
-    'Quartz-free eco blue pottery crafted by women-led artisan collectives.', 1, 'NONE'
+    'Vikram Rathore', 'vikram@zestcircuit.in', hash('Vendor@123'), 'VENDOR',
+    '+91 94140 22334', 'Bengaluru', 'Karnataka', null, 'Zest Circuit',
+    'UDYAM-KR-03-0041908', 'Multi-Craft Festival', 'https://zestcircuit.in',
+    'Next-gen Indian consumer audio brand building headphones and smart speakers.', 1, 'NONE'
   ).lastInsertRowid;
 
   const custId = insertUser.run(
     'Priya Kulkarni', 'customer@melamitra.in', hash('Customer@123'), 'CUSTOMER',
     '+91 98670 33112', 'Mumbai', 'Maharashtra', null, null, null,
-    'Artisan Shopping & Cultural Events', null, 'Passionate supporter of homegrown Indian brands.', 1, 'NONE'
+    'Indian Startups & D2C Shopping', null, 'Passionate supporter of growing Indian startups and brands.', 1, 'NONE'
   ).lastInsertRowid;
 
   const insertEvent = db.prepare(`
@@ -521,100 +521,136 @@ function seedIfEmpty() {
   `);
 
   const ev1 = insertEvent.run(
-    'royal-rajputana-craft-mela',
-    'Royal Rajputana Pottery & Brass Mela',
-    'Where cobalt blue ceramics meet centuries of Jaipur brasswork',
-    'Pottery & Decor',
-    'A three-day twilight courtyard festival celebrating Rajasthan’s finest blue pottery, terracotta diyas, hammered brassware, and miniature painters.',
-    'Jaipur', 'Rajasthan', 'Jawahar Kala Kendra Courtyard',
-    '2027-01-16', '2027-01-18', 60, 4800, 199,
-    '/images/event-pottery.jpg', 'Rajasthani Haveli Heritage', defaultLayout(60), 'OPEN', 1, org1Id
+    'startup-bharat-d2c-expo-2027',
+    'Startup Bharat D2C Expo 2027',
+    'Audio tech, everyday carry & breakthrough Indian consumer brands',
+    'Multi-Craft Festival',
+    'India’s flagship launchpad bringing together breakout D2C startups across audio tech, wooden toys, musical instruments, and modern accessories.',
+    'Bengaluru', 'Karnataka', 'BIEC Exhibition Pavilion, Hall 3',
+    '2027-02-12', '2027-02-14', 60, 6500, 249,
+    '/images/stalls/zest-circuit.webp', 'Rising Indian Brands', defaultLayout(60), 'OPEN', 1, org1Id
   ).lastInsertRowid;
 
   const ev2 = insertEvent.run(
-    'kashi-banarasi-silk-utsav',
-    'Kashi & Bandhani Handloom Utsav',
-    'Pure threads, living looms, timeless Indian couture',
+    'modanext-fashion-apparel-week',
+    'ModaNext Fashion & Apparel Week',
+    'Homegrown labels, footwear, knitwear & festive couture',
     'Handloom & Textiles',
-    'Step into a luminous pavilion dedicated to GI-tagged Indian weaves — Banarasi brocades, Kutchi Bandhani, Chanderi cottons, and Khadi startups.',
-    'Varanasi', 'Uttar Pradesh', 'Namo Ghat Heritage Arena',
-    '2027-01-24', '2027-01-26', 80, 5500, 249,
-    '/images/event-textiles.jpg', 'Silk Route of Bharat', defaultLayout(80), 'OPEN', 1, org1Id
+    'Step into a curated fashion showcase featuring India’s fastest-growing apparel, Himalayan knitwear, and handcrafted footwear startups.',
+    'Mumbai', 'Maharashtra', 'Jio World Convention Centre, Courtyard B',
+    '2027-02-20', '2027-02-22', 80, 7000, 299,
+    '/images/stalls/nivi-raas.webp', 'New-Age Indian Fashion', defaultLayout(80), 'OPEN', 1, org1Id
   ).lastInsertRowid;
 
   const ev3 = insertEvent.run(
-    'malabar-spice-wellness-haat',
-    'Malabar Spice & Ayurveda Haat',
-    'Farm-direct spices, botanicals & conscious wellness',
+    'vitalroots-food-wellness-summit',
+    'VitalRoots Food & Wellness Summit',
+    'Specialty coffee, gourmet condiments & clean-label nutrition',
     'Spices & Wellness',
-    'An aromatic night market along the Kochi backwaters uniting organic spice growers, Ayurvedic apothecaries, and sustainable wellness brands.',
-    'Kochi', 'Kerala', 'Fort Kochi Parade Grounds',
-    '2027-02-05', '2027-02-07', 45, 3800, 149,
-    '/images/event-spices.jpg', 'Coastal Spice Heritage', defaultLayout(45), 'OPEN', 1, org2Id
+    'Taste and discover India’s standout food and wellness startups — from small-batch pickles and hot sauces to mountain coffee and botanical skincare.',
+    'Hyderabad', 'Telangana', 'HITEX Exhibition Arena, Hall 2',
+    '2027-03-05', '2027-03-07', 45, 5500, 199,
+    '/images/stalls/aam-gali.webp', 'Wellness & Clean Label', defaultLayout(45), 'OPEN', 1, org2Id
   ).lastInsertRowid;
 
-  insertEvent.run(
-    'northeast-bamboo-startup-expo',
-    'Purvottar Bamboo & Eco Startup Expo',
-    'Zero-plastic design crafted from India’s greenest forests',
+  const ev4 = insertEvent.run(
+    'greenleaf-eco-sustainable-popup',
+    'GreenLeaf Eco & Sustainable Pop-Up',
+    'Bamboo living, eco stationery & zero-waste Indian startups',
     'Eco & Bamboo',
-    'Discover sculptural bamboo lighting, cane homeware, organic Assam teas, and award-winning sustainable startups from Northeast India.',
-    'Guwahati', 'Assam', 'Shilpgram Cultural Complex',
-    '2027-02-14', '2027-02-16', 50, 3200, 129,
-    '/images/event-bamboo.jpg', 'Northeast Green Craft', defaultLayout(50), 'OPEN', 1, org2Id
-  );
+    'Purpose-driven Indian brands transforming homeware, stationery, and everyday packaging with sustainable bamboo, recycled paper, and plant-based care.',
+    'New Delhi', 'Delhi', 'NSIC Exhibition Grounds, Pavilion 1',
+    '2027-03-19', '2027-03-21', 50, 4800, 149,
+    '/images/stalls/baans-and-co.webp', 'Sustainable Startups', defaultLayout(50), 'OPEN', 1, org2Id
+  ).lastInsertRowid;
 
-  insertEvent.run(
-    'dilli-jewellery-tribal-bazaar',
-    'Dilli Shahi Jewellery & Tribal Haat',
-    'Oxidized silver, kundan heritage & bold tribal adornment',
-    'Jewellery & Art',
-    'From Bastar Dokra brass to Jaipur kundan and Kutch silver, explore 70+ independent jewellery designers and tribal art collectives.',
-    'New Delhi', 'Delhi', 'Dilli Haat INA Grand Pavilion',
-    '2027-02-22', '2027-02-24', 70, 6200, 299,
-    '/images/event-jewellery.jpg', 'Royal Adornment', defaultLayout(70), 'UPCOMING', 0, org1Id
-  );
+  const ev5 = insertEvent.run(
+    'aura-living-home-design-show',
+    'Aura Living & Home Design Show',
+    'Modern ceramics, luxury fragrance & contemporary wall art',
+    'Pottery & Decor',
+    'Explore design-first Indian home brands crafting terracotta tableware, scented candles, and gallery-worthy framed art for modern spaces.',
+    'Pune', 'Maharashtra', 'Auto Cluster Exhibition Hall',
+    '2027-04-02', '2027-04-04', 50, 5200, 199,
+    '/images/stalls/mitti-noon.webp', 'Modern Home Startups', defaultLayout(50), 'OPEN', 1, org1Id
+  ).lastInsertRowid;
 
   const ev6 = insertEvent.run(
-    'swadeshi-makers-summit-2027',
-    'Make in India Makers Courtyard',
-    'Flagship multi-state showcase for emerging Indian brands',
-    'Multi-Craft Festival',
-    'Our signature pan-India brand festival bringing together 100+ small businesses across textiles, ceramics, gourmet food, decor, and artisan fashion.',
-    'Mumbai', 'Maharashtra', 'BKC Heritage Amphitheatre',
-    '2027-03-06', '2027-03-08', 100, 7500, 299,
-    '/images/melamitra-hero.jpg', 'National Swadeshi Summit', defaultLayout(100), 'OPEN', 1, org1Id
+    'sparkle-studio-accessories-fair',
+    'Sparkle & Studio Accessories Fair',
+    'Indie eyewear, leather bags & studio silver jewellery',
+    'Jewellery & Art',
+    'Meet the founders behind India’s coolest accessory labels — sunglasses, handcrafted leather satchels, and minimalist silver jewellery.',
+    'Gurugram', 'Haryana', 'CyberHub Atrium & Lawn',
+    '2027-04-16', '2027-04-18', 40, 6000, 199,
+    '/images/stalls/dhoop-drift.webp', 'Studio Design Brands', defaultLayout(40), 'OPEN', 1, org2Id
   ).lastInsertRowid;
 
   const insertStall = db.prepare(`
     INSERT INTO stall_registrations (event_id, vendor_id, stall_name, category, description, space_size, needs_power, stall_number, status, fee_paid)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  insertStall.run(ev1, vendor2Id, 'Neela Blue Pottery Studio', 'Pottery & Decor', 'Hand-painted Jaipur vases, planters & festive diyas.', '10x10 ft', 1, 'A-12', 'APPROVED', 4800);
-  insertStall.run(ev2, vendor1Id, 'Kashi Looms & Zari House', 'Handloom & Textiles', 'GI-tagged Banarasi silk sarees, dupattas & stoles.', '12x12 ft', 1, 'B-04', 'APPROVED', 5500);
-  insertStall.run(ev6, vendor1Id, 'Kashi Looms Flagship', 'Handloom & Textiles', 'Curated festive handloom showcase for Mumbai buyers.', '12x12 ft', 1, null, 'PENDING', 7500);
-  insertStall.run(ev3, vendor2Id, 'Neela Clay Tableware', 'Pottery & Decor', 'Ceramic spice bowls and artisan serving platters.', '10x10 ft', 0, 'C-07', 'APPROVED', 3800);
+
+  const brandStalls = [
+    // Event 1: Startup Bharat D2C Expo 2027 (Bengaluru)
+    { ev: ev1, fee: 6500, stall: 'A-01', name: 'Zest Circuit', owner: 'Vikram Rathore', email: 'vikram@zestcircuit.in', existingId: vendor2Id, city: 'Bengaluru', state: 'Karnataka', cat: 'Multi-Craft Festival', desc: 'Wireless headphones, portable speakers & smart audio gear engineered in India.' },
+    { ev: ev1, fee: 6500, stall: 'A-02', name: 'Taal Tinkers', owner: 'Arjun Menon', email: 'taaltinkers@melamitra.in', city: 'Kochi', state: 'Kerala', cat: 'Multi-Craft Festival', desc: 'Eco-friendly wooden educational toys and tactile learning kits for kids.' },
+    { ev: ev1, fee: 6500, stall: 'A-03', name: 'Sur Aangan', owner: 'Devika Rao', email: 'suraangan@melamitra.in', city: 'Kolkata', state: 'West Bengal', cat: 'Multi-Craft Festival', desc: 'Modernised Indian acoustic instruments including sitars, tablas & studio accessories.' },
+    // Event 2: ModaNext Fashion & Apparel Week (Mumbai)
+    { ev: ev2, fee: 7000, stall: 'A-01', name: 'Nivi Raas', owner: 'Ananya Verma', email: 'vendor@melamitra.in', existingId: vendor1Id, city: 'Mumbai', state: 'Maharashtra', cat: 'Handloom & Textiles', desc: 'Contemporary festive couture and elevated Indian occasionwear.' },
+    { ev: ev2, fee: 7000, stall: 'A-02', name: 'Kesar Dori', owner: 'Riya Malhotra', email: 'kesardori@melamitra.in', city: 'Jaipur', state: 'Rajasthan', cat: 'Handloom & Textiles', desc: 'Founder-led apparel label blending minimal silhouettes with vibrant Indian hues.' },
+    { ev: ev2, fee: 7000, stall: 'A-03', name: 'Rang Tana', owner: 'Karthik Iyer', email: 'rangtana@melamitra.in', city: 'Surat', state: 'Gujarat', cat: 'Handloom & Textiles', desc: 'Statement woven separates, co-ord sets & breathable everyday wear.' },
+    { ev: ev2, fee: 7000, stall: 'A-04', name: 'Himspun', owner: 'Tenzin Norbu', email: 'himspun@melamitra.in', city: 'Shimla', state: 'Himachal Pradesh', cat: 'Handloom & Textiles', desc: 'Warm Himalayan wool knitwear, scarves & mountain-ready outerwear.' },
+    { ev: ev2, fee: 7000, stall: 'A-05', name: 'Neel Steps', owner: 'Simran Kaur', email: 'neelsteps@melamitra.in', city: 'Chandigarh', state: 'Punjab', cat: 'Handloom & Textiles', desc: 'Cushioned handcrafted footwear and modern embroidered juttis.' },
+    // Event 3: VitalRoots Food & Wellness Summit (Hyderabad)
+    { ev: ev3, fee: 5500, stall: 'A-01', name: 'Aam Gali', owner: 'Pooja Desai', email: 'aamgali@melamitra.in', city: 'Hyderabad', state: 'Telangana', cat: 'Spices & Wellness', desc: 'Small-batch gourmet Indian pickles, chutneys & tasting bar.' },
+    { ev: ev3, fee: 5500, stall: 'A-02', name: 'Mirch Mile', owner: 'Siddharth Reddy', email: 'mirchmile@melamitra.in', city: 'Guntur', state: 'Andhra Pradesh', cat: 'Spices & Wellness', desc: 'Regional chilli oils, hot sauces & bold pantry condiments.' },
+    { ev: ev3, fee: 5500, stall: 'A-03', name: 'Pahaad Brew', owner: 'Nikhil Bisht', email: 'pahaadbrew@melamitra.in', city: 'Dehradun', state: 'Uttarakhand', cat: 'Spices & Wellness', desc: 'Single-origin mountain coffee roasters & cold-brew concentrates.' },
+    // Event 4: GreenLeaf Eco & Sustainable Pop-Up (New Delhi)
+    { ev: ev4, fee: 4800, stall: 'A-01', name: 'Baans & Co.', owner: 'Manish Gogoi', email: 'baansco@melamitra.in', city: 'Guwahati', state: 'Assam', cat: 'Eco & Bamboo', desc: 'Modern bamboo homeware, lighting & plastic-free kitchen essentials.' },
+    { ev: ev4, fee: 4800, stall: 'A-02', name: 'Paper Peepal', owner: 'Shreya Jain', email: 'paperpeepal@melamitra.in', city: 'New Delhi', state: 'Delhi', cat: 'Eco & Bamboo', desc: 'Recycled seed-paper stationery, journals & eco corporate gifting.' },
+    { ev: ev4, fee: 4800, stall: 'A-03', name: 'Vanika Leaf', owner: 'Kavya Nair', email: 'vanikaleaf@melamitra.in', city: 'Kochi', state: 'Kerala', cat: 'Eco & Bamboo', desc: 'Botanical skincare, cold-pressed oils & zero-waste personal care.' },
+    // Event 5: Aura Living & Home Design Show (Pune)
+    { ev: ev5, fee: 5200, stall: 'A-01', name: 'Mitti Noon', owner: 'Neha Joshi', email: 'mittinoon@melamitra.in', city: 'Pune', state: 'Maharashtra', cat: 'Pottery & Decor', desc: 'Architectural terracotta tableware, planters & dining ceramics.' },
+    { ev: ev5, fee: 5200, stall: 'A-02', name: 'Gul Dhoop', owner: 'Aisha Khan', email: 'guldhoop@melamitra.in', city: 'Lucknow', state: 'Uttar Pradesh', cat: 'Pottery & Decor', desc: 'Small-batch soy candles, reed diffusers & floral home fragrance.' },
+    { ev: ev5, fee: 5200, stall: 'A-03', name: 'Katha Kaar', owner: 'Raghav Mishra', email: 'kathakaar@melamitra.in', city: 'Ahmedabad', state: 'Gujarat', cat: 'Pottery & Decor', desc: 'Contemporary framed Indian art prints & curated gallery walls.' },
+    // Event 6: Sparkle & Studio Accessories Fair (Gurugram)
+    { ev: ev6, fee: 6000, stall: 'A-01', name: 'Dhoop Drift', owner: 'Kabir Mehta', email: 'dhoopdrift@melamitra.in', city: 'Gurugram', state: 'Haryana', cat: 'Jewellery & Art', desc: 'Trend-forward UV-protective sunglasses & indie optical frames.' },
+    { ev: ev6, fee: 6000, stall: 'A-02', name: 'Raahi Hide', owner: 'Farhan Ali', email: 'raahihide@melamitra.in', city: 'Kanpur', state: 'Uttar Pradesh', cat: 'Jewellery & Art', desc: 'Full-grain leather satchels, laptop bags & rugged travel goods.' },
+    { ev: ev6, fee: 6000, stall: 'A-03', name: 'Chandi Bagh', owner: 'Ishita Sen', email: 'chandibagh@melamitra.in', city: 'Jaipur', state: 'Rajasthan', cat: 'Jewellery & Art', desc: 'Minimalist sterling silver jewellery & everyday demi-fine pieces.' },
+  ];
+
+  for (const b of brandStalls) {
+    const uid =
+      b.existingId ||
+      insertUser.run(
+        b.owner, b.email, hash('Vendor@123'), 'VENDOR',
+        '+91 98111 00000', b.city, b.state, null, b.name,
+        null, b.cat, null, b.desc, 1, 'NONE'
+      ).lastInsertRowid;
+    insertStall.run(b.ev, uid, b.name, b.cat, b.desc, '10x10 ft', 1, b.stall, 'APPROVED', b.fee);
+  }
 
   const insertPass = db.prepare(`
     INSERT INTO passes (pass_code, event_id, customer_id, holder_name, holder_email, holder_phone, pass_type, entry_gate, amount_paid, status, checked_in)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
   `);
-  insertPass.run('MM-PASS-2026-K8R4M2', ev1, custId, 'Priya Kulkarni', 'customer@melamitra.in', '+91 98670 33112', 'VIP_ARTISAN', 'Gate A — Royal Mehrab Arch', 899, 0);
-  insertPass.run('MM-PASS-2026-J3N7P5', ev2, custId, 'Priya Kulkarni', 'customer@melamitra.in', '+91 98670 33112', 'GENERAL', 'Gate B — Swadeshi Weaver Lane', 249, 1);
+  insertPass.run('MM-PASS-2026-K8R4M2', ev1, custId, 'Priya Kulkarni', 'customer@melamitra.in', '+91 98670 33112', 'VIP_ARTISAN', 'Gate A — Main Expo Arch', 899, 0);
+  insertPass.run('MM-PASS-2026-J3N7P5', ev2, custId, 'Priya Kulkarni', 'customer@melamitra.in', '+91 98670 33112', 'GENERAL', 'Gate B — Brand Showcase Wing', 299, 1);
 
   db.prepare(`
     INSERT INTO banner_assets (title, image_url, uploaded_by)
     VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)
   `).run(
-    'Grand Heritage Courtyard Hero', '/images/melamitra-hero.jpg', 'admin@melamitra.in',
-    'Jaipur Blue Pottery Pavilion', '/images/event-pottery.jpg', 'admin@melamitra.in',
-    'Banarasi Handloom Showcase', '/images/event-textiles.jpg', 'admin@melamitra.in'
+    'Startup Bharat D2C Expo — Zest Circuit', '/images/stalls/zest-circuit.webp', 'admin@melamitra.in',
+    'ModaNext Fashion Week — Nivi Raas', '/images/stalls/nivi-raas.webp', 'admin@melamitra.in',
+    'VitalRoots Food & Wellness — Aam Gali', '/images/stalls/aam-gali.webp', 'admin@melamitra.in'
   );
 
   db.prepare(`
     INSERT INTO admin_audit_logs (actor_id, actor_email, action, target_type, target_id, details)
     VALUES (?, ?, ?, ?, ?, ?)
-  `).run(adminId, 'admin@melamitra.in', 'BOOTSTRAP_PLATFORM', 'SYSTEM', 'init', 'Initialized MelaMitra platform with 6 festivals and Super Admin permissions.');
+  `).run(adminId, 'admin@melamitra.in', 'BOOTSTRAP_PLATFORM', 'SYSTEM', 'init', 'Initialized MelaMitra platform with 6 startup exhibitions and 20 brand stalls.');
 
   db.prepare(`
     INSERT INTO notifications (recipient_email, recipient_name, channel, subject, body, status)
@@ -622,7 +658,7 @@ function seedIfEmpty() {
   `).run(
     'customer@melamitra.in', 'Priya Kulkarni', 'EMAIL_LOG',
     'Your MelaMitra Digital ID Pass is Ready (MM-PASS-2026-K8R4M2)',
-    'Namaste Priya! Your VIP Artisan Lounge Pass for Royal Rajputana Pottery & Brass Mela is confirmed. Show your QR ID card at Gate A — Royal Mehrab Arch.',
+    'Namaste Priya! Your VIP Founder Lounge Pass for Startup Bharat D2C Expo 2027 is confirmed. Show your QR ID card at Gate A — Main Expo Arch.',
     'DELIVERED'
   );
 }
