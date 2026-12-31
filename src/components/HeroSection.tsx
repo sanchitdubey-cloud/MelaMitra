@@ -1,4 +1,5 @@
 import { ArrowRight, Calendar, MapPin, Search, ShieldCheck, Store, Ticket, Users } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { TiltCard } from './TiltCard';
@@ -75,7 +76,7 @@ export function HeroSection({
 
   return (
     <div className="bg-[var(--khadi)] text-[var(--indigo-soft)]">
-      {/* 1. Hero with Immediate Search */}
+      {/* 1. Hero Banner (steady background + gentle mandala & sparkles) */}
       <section className="relative min-h-[76vh] sm:min-h-[82vh] flex items-center overflow-hidden bg-royal-night pt-24 sm:pt-28 pb-14 sm:pb-16 px-4 sm:px-6">
         <img
           src={settings?.hero_banner_url || '/images/melamitra-hero.jpg'}
@@ -111,7 +112,12 @@ export function HeroSection({
         {/* Floating Marigold Petals & Gold Dust Sparkles */}
         <FloatingPetals className="absolute inset-0 z-[5] h-full w-full" />
 
-        <div className="relative z-10 mx-auto max-w-5xl w-full text-center">
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          className="relative z-10 mx-auto max-w-5xl w-full text-center"
+        >
           <p className="inline-flex items-center gap-2 rounded-full border border-[#F4D06F]/40 bg-[#0F1020]/65 px-4 py-1.5 text-xs font-semibold tracking-wide text-[#F4D06F]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
             {settings?.hero_badge || 'Supporting Indian Craft & Make in India'}
@@ -172,12 +178,18 @@ export function HeroSection({
               </div>
             ))}
           </dl>
-        </div>
+        </motion.div>
       </section>
 
-      {/* 2. Upcoming Exhibitions (Real Links + 3D TiltCard) */}
+      {/* 2. Upcoming Exhibitions (Real Links + 3D TiltCard + Scroll Float-Up) */}
       <section className="mx-auto max-w-7xl px-6 py-16 sm:py-20">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+        <motion.div
+          initial={{ opacity: 0, y: 28 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: false, amount: 'some' }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10"
+        >
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--saffron)]">
               Curated calendar
@@ -190,11 +202,18 @@ export function HeroSection({
             View all exhibitions
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Button>
-        </div>
+        </motion.div>
 
         <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-          {featuredEvents.slice(0, 3).map((ev) => (
-            <TiltCard key={ev.id} className="h-full rounded-3xl">
+          {featuredEvents.slice(0, 3).map((ev, idx) => (
+            <motion.div
+              key={ev.id}
+              initial={{ opacity: 0, y: 40, scale: 0.96 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: false, amount: 'some' }}
+              transition={{ duration: 0.55, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+            >
+            <TiltCard className="h-full rounded-3xl">
               <article className="group h-full overflow-hidden rounded-3xl border border-[var(--brass)]/25 bg-white shadow-[0_16px_42px_rgba(23,25,51,0.08)] flex flex-col">
                 <Link
                   to={`/events/${ev.slug || ev.id}`}
@@ -233,6 +252,7 @@ export function HeroSection({
                 </Link>
               </article>
             </TiltCard>
+            </motion.div>
           ))}
         </div>
       </section>
@@ -240,26 +260,39 @@ export function HeroSection({
       {/* 3. Explore by Category (Deep-links into filtered /events?category=...) */}
       <section className="border-y border-[var(--brass)]/15 bg-[var(--ivory)] py-16 px-6">
         <div className="mx-auto max-w-7xl">
-          <div className="max-w-2xl mb-10">
+          <motion.div
+            initial={{ opacity: 0, y: 26 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: false, amount: 'some' }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-2xl mb-10"
+          >
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--emerald-heritage)]">
               Explore by craft
             </p>
             <h2 className="mt-1.5 font-serif-editorial text-3xl sm:text-4xl font-bold text-[var(--indigo-soft)]">
               Categories Celebrating Indian Heritage
             </h2>
-          </div>
+          </motion.div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {CATEGORIES.map((cat) => (
-              <Link
+            {CATEGORIES.map((cat, idx) => (
+              <motion.div
                 key={cat.name}
+                initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: false, amount: 'some' }}
+                transition={{ duration: 0.45, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
+              >
+              <Link
                 to={`/events?category=${encodeURIComponent(cat.name)}`}
-                className="group block text-left rounded-2xl border border-[var(--brass)]/25 bg-white p-5 transition-colors hover:border-[var(--saffron)]"
+                className="group block text-left rounded-2xl border border-[var(--brass)]/25 bg-white p-5 transition-all hover:border-[var(--saffron)] hover:-translate-y-0.5 hover:shadow-md"
               >
                 <h3 className="font-serif-editorial text-lg font-bold text-[var(--indigo-soft)] group-hover:text-[var(--saffron)] transition-colors">
                   {cat.name}
                 </h3>
                 <p className="mt-1 text-sm text-[var(--muted)]">{cat.desc}</p>
               </Link>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -267,19 +300,29 @@ export function HeroSection({
 
       {/* 4. Role Journeys (Visitors, Exhibitors, Organizers) */}
       <section className="mx-auto max-w-7xl px-6 py-16 sm:py-20">
-        <div className="max-w-2xl mb-10">
+        <motion.div
+          initial={{ opacity: 0, y: 26 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: false, amount: 'some' }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className="max-w-2xl mb-10"
+        >
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--saffron)]">
             How MelaMitra works
           </p>
           <h2 className="mt-1.5 font-serif-editorial text-3xl sm:text-4xl font-bold text-[var(--indigo-soft)]">
             One platform for visitors, vendors, and organizers
           </h2>
-        </div>
+        </motion.div>
 
         <div className="grid gap-6 md:grid-cols-3">
-          {JOURNEYS.map((item) => (
-            <div
+          {JOURNEYS.map((item, idx) => (
+            <motion.div
               key={item.title}
+              initial={{ opacity: 0, y: 36, scale: 0.96 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: false, amount: 'some' }}
+              transition={{ duration: 0.55, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
               className="rounded-2xl border border-[var(--brass)]/25 bg-white p-6 flex flex-col shadow-sm"
             >
               <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--khadi-deep)] text-[var(--saffron)]">
@@ -299,7 +342,7 @@ export function HeroSection({
                 {item.cta}
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
-            </div>
+            </motion.div>
           ))}
         </div>
       </section>
